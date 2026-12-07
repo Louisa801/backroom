@@ -1,0 +1,2177 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Orderly Atelier and Backroom API",
+    "version": "1.1.0",
+    "description": "The contract between **Orderly Atelier** (a clothing repair workshop) and **Backroom** (a second-hand clothing shop). Backroom sends items to the atelier for repair, answers the atelier's requests for extra work, and collects the item when it is invoiced. The atelier fetches item details from Backroom.\n\nBoth applications offer `GET /health`; every other path belongs to one application (see `servers` on each path).\n\n## Conventions (every call)\n\n- **C1 Names:** JSON fields and query parameters in `snake_case`. Paths are plural nouns in kebab-case: `/repair-orders`.\n- **C2 Time:** always UTC, ISO 8601, whole seconds, ending in `Z`: `\"2026-12-10T09:15:02Z\"`.\n- **C3 Money:** `{\"amount\": 1500, \"currency\": \"EUR\"}` (an integer amount in cents; 1500 = EUR 15.00). Always `EUR` in v1. Every money field says in its name whether VAT is included: `unit_price_excl_vat`, `total_incl_vat`.\n- **C4 Ids:** always strings, even when they look like numbers (`\"item_id\": \"42\"`). A client never calculates with an id.\n- **C5 Quantities:** a decimal string with at most 2 decimals: `\"1\"`, `\"0.5\"`.\n- **C6 Empty values:** a field without a value is `null` and is always present; an empty list is `[]`.\n- **C7 Tolerant reader:** unknown fields are ignored, in requests and in responses.\n- **C8 Fixed words** (statuses, decisions, sizes, ...) are lowercase `snake_case`; each resource has its own set.\n- **C9 Errors:** Problem Details (RFC 9457), media type `application/problem+json`. Never a stack trace or SQL.\n- **C10 Versions:** in the URL, `/api/v1/`. Adding a field is allowed within v1; renaming, removing or changing a meaning needs v2.\n\nEvery call may send `X-Request-ID`; the response returns the same id (or a new one) and both sides log it. A wrong HTTP method gives 405 `/problems/method-not-allowed`.\n\n## Glossary\n\n- **client:** the application calling the API (here: Backroom), recognised by its API key. The word *customer* is not used in the API.\n- **atelier:** Orderly Atelier, the repair workshop in Porto (VAT 23 %, time zone Europe/Lisbon).\n- **item:** one piece of clothing. Owned by Backroom; `item_id` is Backroom's id.\n- **item status:** where an item is in Backroom: `in_archive`, `requested`, `in_fitting_room`, `sold`, `in_repair`.\n- **size / colour / condition:** Backroom's values. The atelier shows them, it does not interpret them.\n- **task:** an entry on the atelier's price list (e.g. \"Replace zip\"), with a unit and `unit_price_excl_vat`.\n- **repair order:** one repair job for one item, identified by its `number` (`\"WO-2001\"`). A client can have many repair orders at the same time, for different items. One item has at most one **open** repair order: a repair order is open until it is collected or cancelled. Inside Orderly called a *work order*.\n- **repair order status:** `new`, `assigned`, `in_progress`, `ready_for_review`, `invoiced`, `cancelled`. Backroom shows its own labels for these.\n- **item code:** the atelier's own code for an item (`\"BR-42\"`), the same on every repair order for that item, so Backroom can keep it in the item's internal history.\n- **line:** one row on a repair order: description, qty, unit, `unit_price_excl_vat`, done.\n- **defect_note:** free text from Backroom describing the problem; shown to the atelier as the customer's remark.\n- **assessment:** the line added when Backroom sends only a `defect_note`: a small fixed price; the tailor inspects the item and asks approval for the real work.\n- **approval:** a request from the atelier to do extra work, with its price. Status `open`, `approved`, `declined` or `withdrawn` (the atelier took the request back; no decision is possible any more).\n- **decision:** Backroom's answer to an approval: `approved` or `declined`. Only given through the API.\n- **invoice:** the atelier's final bill, with totals excl. and incl. VAT, also available as a PDF. After the invoice the amounts never change.\n- **repair cost:** the invoice total **excl. VAT**; Backroom subtracts it in the item's margin.\n- **collection:** Backroom confirms it has fetched the item back. Only possible once there is an invoice.\n- **tailor:** the atelier's staff member who repairs (inside Orderly: *mechanic*).\n- **request id:** `X-Request-ID`, one id per call, logged on both sides to follow a call.\n\n## Nice to have (not in v1)\n\nCancelling a repair order from Backroom; changing the atelier's price list through the API; webhooks instead of polling.\n"
+  },
+  "servers": [
+    {
+      "url": "https://{atelier_host}/api/v1",
+      "description": "Orderly Atelier",
+      "variables": {
+        "atelier_host": {
+          "default": "orderly-atelier.onrender.com"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Orderly Atelier",
+      "description": "Offered by the atelier, called by Backroom."
+    },
+    {
+      "name": "Backroom",
+      "description": "Offered by Backroom, called by the atelier."
+    },
+    {
+      "name": "Both",
+      "description": "Offered by both applications."
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "servers": [
+        {
+          "url": "https://{atelier_host}/api/v1",
+          "description": "Orderly Atelier",
+          "variables": {
+            "atelier_host": {
+              "default": "orderly-atelier.onrender.com"
+            }
+          }
+        },
+        {
+          "url": "https://{backroom_host}/api/v1",
+          "description": "Backroom",
+          "variables": {
+            "backroom_host": {
+              "default": "backroom-ol3u.onrender.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getHealth",
+        "tags": [
+          "Both"
+        ],
+        "summary": "Is the application awake?",
+        "description": "Offered by both applications. No key, no data; also wakes the database. Call it first with a short time-out.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Awake.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "examples": {
+                  "ok": {
+                    "value": {
+                      "status": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "The atelier's price list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active tasks.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskList"
+                },
+                "examples": {
+                  "price_list": {
+                    "value": {
+                      "data": [
+                        {
+                          "id": "12",
+                          "category": "zips",
+                          "name": "Replace zip",
+                          "unit": "piece",
+                          "default_qty": "1",
+                          "unit_price_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          }
+                        },
+                        {
+                          "id": "20",
+                          "category": "hems",
+                          "name": "Shorten trousers",
+                          "unit": "piece",
+                          "default_qty": "1",
+                          "unit_price_excl_vat": {
+                            "amount": 1000,
+                            "currency": "EUR"
+                          }
+                        },
+                        {
+                          "id": "31",
+                          "category": "labour",
+                          "name": "Tailoring work",
+                          "unit": "hour",
+                          "default_qty": "0.5",
+                          "unit_price_excl_vat": {
+                            "amount": 3000,
+                            "currency": "EUR"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/repair-orders": {
+      "post": {
+        "operationId": "createRepairOrder",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "Send an item for repair",
+        "description": "Safe to repeat: while the item has an open repair order, the same order is returned with 200 and nothing new is made.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRepairOrder"
+              },
+              "examples": {
+                "tasks_and_note": {
+                  "value": {
+                    "item_id": "42",
+                    "title": "Wool overshirt, 90s",
+                    "size": "M",
+                    "task_ids": [
+                      "12"
+                    ],
+                    "defect_note": "Zip broken at the bottom"
+                  }
+                },
+                "note_only": {
+                  "value": {
+                    "item_id": "17",
+                    "title": "Leather biker jacket",
+                    "size": "L",
+                    "task_ids": [],
+                    "defect_note": "Lining torn inside the left sleeve"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              },
+              "Location": {
+                "description": "The new order.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "/api/v1/repair-orders/WO-2001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrder"
+                },
+                "examples": {
+                  "created": {
+                    "value": {
+                      "number": "WO-2001",
+                      "item_id": "42",
+                      "item_code": "BR-42",
+                      "title": "Wool overshirt, 90s",
+                      "size": "M",
+                      "status": "new",
+                      "defect_note": "Zip broken at the bottom",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T09:15:02Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Replace zip",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          },
+                          "done": false
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 1200,
+                        "currency": "EUR"
+                      },
+                      "approvals": [],
+                      "invoice": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The item already has an open repair order: that order, unchanged.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrder"
+                },
+                "examples": {
+                  "existing": {
+                    "value": {
+                      "number": "WO-2001",
+                      "item_id": "42",
+                      "item_code": "BR-42",
+                      "title": "Wool overshirt, 90s",
+                      "size": "M",
+                      "status": "new",
+                      "defect_note": "Zip broken at the bottom",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T09:15:02Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Replace zip",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          },
+                          "done": false
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 1200,
+                        "currency": "EUR"
+                      },
+                      "approvals": [],
+                      "invoice": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalid_json": {
+                    "value": {
+                      "type": "/problems/invalid-json",
+                      "title": "Invalid JSON",
+                      "status": 400,
+                      "detail": "The request body is not valid JSON.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "description": "The order cannot be made from this request.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "missing_field": {
+                    "value": {
+                      "type": "/problems/missing-field",
+                      "title": "Missing field",
+                      "status": 422,
+                      "detail": "Field 'size' is required.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  },
+                  "invalid_field": {
+                    "value": {
+                      "type": "/problems/invalid-field",
+                      "title": "Invalid field",
+                      "status": 422,
+                      "detail": "Field 'size' must be one of XS, S, M, L, XL, XXL.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  },
+                  "unknown_task": {
+                    "value": {
+                      "type": "/problems/unknown-task",
+                      "title": "Unknown task",
+                      "status": 422,
+                      "detail": "Task 99 is not on the atelier's price list.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  },
+                  "too_many_tasks": {
+                    "value": {
+                      "type": "/problems/too-many-tasks",
+                      "title": "Too many tasks",
+                      "status": 422,
+                      "detail": "At most 3 tasks per repair order; 4 were sent.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  },
+                  "nothing_to_repair": {
+                    "value": {
+                      "type": "/problems/nothing-to-repair",
+                      "title": "Nothing to repair",
+                      "status": 422,
+                      "detail": "Send at least one task_id or a defect_note.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listRepairOrders",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "This client's repair orders",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "true: only open orders (not collected, not cancelled); false: only closed ones; left out: all."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page, newest first.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrderList"
+                },
+                "examples": {
+                  "open_orders": {
+                    "value": {
+                      "data": [
+                        {
+                          "number": "WO-2002",
+                          "item_id": "17",
+                          "item_code": "BR-17",
+                          "title": "Leather biker jacket",
+                          "size": "L",
+                          "status": "in_progress",
+                          "defect_note": "Lining torn inside the left sleeve",
+                          "cancel_reason": null,
+                          "created_at": "2026-12-10T10:02:44Z",
+                          "collected_at": null,
+                          "lines": [
+                            {
+                              "description": "Assessment",
+                              "qty": "1",
+                              "unit": "piece",
+                              "unit_price_excl_vat": {
+                                "amount": 500,
+                                "currency": "EUR"
+                              },
+                              "done": true
+                            }
+                          ],
+                          "total_excl_vat": {
+                            "amount": 500,
+                            "currency": "EUR"
+                          },
+                          "approvals": [
+                            {
+                              "id": "7",
+                              "description": "Replace sleeve lining",
+                              "qty": "1.5",
+                              "unit": "hour",
+                              "unit_price_excl_vat": {
+                                "amount": 3000,
+                                "currency": "EUR"
+                              },
+                              "note": "The lining is brittle; patching will not hold.",
+                              "status": "open",
+                              "requested_at": "2026-12-11T08:40:10Z",
+                              "answered_at": null
+                            }
+                          ],
+                          "invoice": null
+                        },
+                        {
+                          "number": "WO-2001",
+                          "item_id": "42",
+                          "item_code": "BR-42",
+                          "title": "Wool overshirt, 90s",
+                          "size": "M",
+                          "status": "new",
+                          "defect_note": "Zip broken at the bottom",
+                          "cancel_reason": null,
+                          "created_at": "2026-12-10T09:15:02Z",
+                          "collected_at": null,
+                          "lines": [
+                            {
+                              "description": "Replace zip",
+                              "qty": "1",
+                              "unit": "piece",
+                              "unit_price_excl_vat": {
+                                "amount": 1200,
+                                "currency": "EUR"
+                              },
+                              "done": false
+                            }
+                          ],
+                          "total_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          },
+                          "approvals": [],
+                          "invoice": null
+                        }
+                      ],
+                      "page": 1,
+                      "page_size": 20,
+                      "total": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "description": "page or page_size out of range.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalid_page": {
+                    "value": {
+                      "type": "/problems/invalid-page",
+                      "title": "Invalid page",
+                      "status": 422,
+                      "detail": "page_size must be between 1 and 100.",
+                      "instance": "/api/v1/repair-orders"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/repair-orders/{number}": {
+      "get": {
+        "operationId": "getRepairOrder",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "One repair order",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "$ref": "#/components/parameters/number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrder"
+                },
+                "examples": {
+                  "waiting_for_decision": {
+                    "value": {
+                      "number": "WO-2002",
+                      "item_id": "17",
+                      "item_code": "BR-17",
+                      "title": "Leather biker jacket",
+                      "size": "L",
+                      "status": "in_progress",
+                      "defect_note": "Lining torn inside the left sleeve",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T10:02:44Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Assessment",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 500,
+                            "currency": "EUR"
+                          },
+                          "done": true
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 500,
+                        "currency": "EUR"
+                      },
+                      "approvals": [
+                        {
+                          "id": "7",
+                          "description": "Replace sleeve lining",
+                          "qty": "1.5",
+                          "unit": "hour",
+                          "unit_price_excl_vat": {
+                            "amount": 3000,
+                            "currency": "EUR"
+                          },
+                          "note": "The lining is brittle; patching will not hold.",
+                          "status": "open",
+                          "requested_at": "2026-12-11T08:40:10Z",
+                          "answered_at": null
+                        }
+                      ],
+                      "invoice": null
+                    }
+                  },
+                  "invoiced": {
+                    "value": {
+                      "number": "WO-2001",
+                      "item_id": "42",
+                      "item_code": "BR-42",
+                      "title": "Wool overshirt, 90s",
+                      "size": "M",
+                      "status": "invoiced",
+                      "defect_note": "Zip broken at the bottom",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T09:15:02Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Replace zip",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          },
+                          "done": true
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 1200,
+                        "currency": "EUR"
+                      },
+                      "approvals": [],
+                      "invoice": {
+                        "number": "2627120001",
+                        "issued_at": "2026-12-12T15:20:00Z",
+                        "vat_rate": "0.23",
+                        "total_excl_vat": {
+                          "amount": 1200,
+                          "currency": "EUR"
+                        },
+                        "vat_amount": {
+                          "amount": 276,
+                          "currency": "EUR"
+                        },
+                        "total_incl_vat": {
+                          "amount": 1476,
+                          "currency": "EUR"
+                        }
+                      }
+                    }
+                  },
+                  "cancelled": {
+                    "value": {
+                      "number": "WO-2003",
+                      "item_id": "8",
+                      "item_code": "BR-8",
+                      "title": "Silk blouse",
+                      "size": "S",
+                      "status": "cancelled",
+                      "defect_note": null,
+                      "cancel_reason": "Fabric too fragile to repair.",
+                      "created_at": "2026-12-10T09:15:02Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Repair seam",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 800,
+                            "currency": "EUR"
+                          },
+                          "done": false
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 800,
+                        "currency": "EUR"
+                      },
+                      "approvals": [],
+                      "invoice": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such repair order for this client.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "type": "/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No repair order WO-9999 for this client.",
+                      "instance": "/api/v1/repair-orders/WO-9999"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/repair-orders/{number}/approvals/{approval_id}/decision": {
+      "put": {
+        "operationId": "decideApproval",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "Approve or decline extra work",
+        "description": "Safe to repeat: the same decision again gives 200 and changes nothing. A different decision later gives 409.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "$ref": "#/components/parameters/number"
+          },
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "An id (C4): a string, never used for calculations."
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              },
+              "examples": {
+                "approve": {
+                  "value": {
+                    "decision": "approved"
+                  }
+                },
+                "decline": {
+                  "value": {
+                    "decision": "declined"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded; the whole order.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrder"
+                },
+                "examples": {
+                  "approved": {
+                    "value": {
+                      "number": "WO-2002",
+                      "item_id": "17",
+                      "item_code": "BR-17",
+                      "title": "Leather biker jacket",
+                      "size": "L",
+                      "status": "in_progress",
+                      "defect_note": "Lining torn inside the left sleeve",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T10:02:44Z",
+                      "collected_at": null,
+                      "lines": [
+                        {
+                          "description": "Assessment",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 500,
+                            "currency": "EUR"
+                          },
+                          "done": true
+                        },
+                        {
+                          "description": "Replace sleeve lining",
+                          "qty": "1.5",
+                          "unit": "hour",
+                          "unit_price_excl_vat": {
+                            "amount": 3000,
+                            "currency": "EUR"
+                          },
+                          "done": false
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 5000,
+                        "currency": "EUR"
+                      },
+                      "approvals": [
+                        {
+                          "id": "7",
+                          "description": "Replace sleeve lining",
+                          "qty": "1.5",
+                          "unit": "hour",
+                          "unit_price_excl_vat": {
+                            "amount": 3000,
+                            "currency": "EUR"
+                          },
+                          "note": "The lining is brittle; patching will not hold.",
+                          "status": "approved",
+                          "requested_at": "2026-12-11T08:40:10Z",
+                          "answered_at": "2026-12-11T09:05:31Z"
+                        }
+                      ],
+                      "invoice": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalid_json": {
+                    "value": {
+                      "type": "/problems/invalid-json",
+                      "title": "Invalid JSON",
+                      "status": 400,
+                      "detail": "The request body is not valid JSON.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/7/decision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "404": {
+            "description": "No such order or approval for this client.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "type": "/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No approval 99 on repair order WO-2002.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/99/decision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The decision conflicts with the current state.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "already_answered": {
+                    "value": {
+                      "type": "/problems/approval-already-answered",
+                      "title": "Approval already answered",
+                      "status": 409,
+                      "detail": "Approval 7 was already approved.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/7/decision"
+                    }
+                  },
+                  "withdrawn": {
+                    "value": {
+                      "type": "/problems/approval-withdrawn",
+                      "title": "Approval withdrawn",
+                      "status": 409,
+                      "detail": "The atelier withdrew approval 7.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/7/decision"
+                    }
+                  },
+                  "cancelled": {
+                    "value": {
+                      "type": "/problems/order-cancelled",
+                      "title": "Order cancelled",
+                      "status": 409,
+                      "detail": "Repair order WO-2002 is cancelled.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/7/decision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a valid decision.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalid_field": {
+                    "value": {
+                      "type": "/problems/invalid-field",
+                      "title": "Invalid field",
+                      "status": 422,
+                      "detail": "Field 'decision' must be approved or declined.",
+                      "instance": "/api/v1/repair-orders/WO-2002/approvals/7/decision"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/repair-orders/{number}/collection": {
+      "put": {
+        "operationId": "collectRepairOrder",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "Backroom fetched the item back",
+        "description": "No body. Only once there is an invoice. Safe to repeat: a second call returns the same order with the first collected_at.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "$ref": "#/components/parameters/number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collected; the whole order.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairOrder"
+                },
+                "examples": {
+                  "collected": {
+                    "value": {
+                      "number": "WO-2001",
+                      "item_id": "42",
+                      "item_code": "BR-42",
+                      "title": "Wool overshirt, 90s",
+                      "size": "M",
+                      "status": "invoiced",
+                      "defect_note": "Zip broken at the bottom",
+                      "cancel_reason": null,
+                      "created_at": "2026-12-10T09:15:02Z",
+                      "collected_at": "2026-12-13T10:00:00Z",
+                      "lines": [
+                        {
+                          "description": "Replace zip",
+                          "qty": "1",
+                          "unit": "piece",
+                          "unit_price_excl_vat": {
+                            "amount": 1200,
+                            "currency": "EUR"
+                          },
+                          "done": true
+                        }
+                      ],
+                      "total_excl_vat": {
+                        "amount": 1200,
+                        "currency": "EUR"
+                      },
+                      "approvals": [],
+                      "invoice": {
+                        "number": "2627120001",
+                        "issued_at": "2026-12-12T15:20:00Z",
+                        "vat_rate": "0.23",
+                        "total_excl_vat": {
+                          "amount": 1200,
+                          "currency": "EUR"
+                        },
+                        "vat_amount": {
+                          "amount": 276,
+                          "currency": "EUR"
+                        },
+                        "total_incl_vat": {
+                          "amount": 1476,
+                          "currency": "EUR"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such repair order for this client.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "type": "/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No repair order WO-9999 for this client.",
+                      "instance": "/api/v1/repair-orders/WO-9999/collection"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not possible in the current state.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_invoiced": {
+                    "value": {
+                      "type": "/problems/not-invoiced",
+                      "title": "Not invoiced",
+                      "status": 409,
+                      "detail": "Repair order WO-2001 has no invoice yet.",
+                      "instance": "/api/v1/repair-orders/WO-2001/collection"
+                    }
+                  },
+                  "cancelled": {
+                    "value": {
+                      "type": "/problems/order-cancelled",
+                      "title": "Order cancelled",
+                      "status": 409,
+                      "detail": "Repair order WO-2003 is cancelled.",
+                      "instance": "/api/v1/repair-orders/WO-2003/collection"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/repair-orders/{number}/invoice": {
+      "get": {
+        "operationId": "getInvoicePdf",
+        "tags": [
+          "Orderly Atelier"
+        ],
+        "summary": "The invoice as a PDF",
+        "description": "The same PDF the atelier prints. Backroom fetches it server-side (the key never goes to a browser) and passes it on to staff.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "$ref": "#/components/parameters/number"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "inline; filename=\"invoice-2627120001.pdf\""
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "application/pdf"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such repair order for this client.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "type": "/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No repair order WO-9999 for this client.",
+                      "instance": "/api/v1/repair-orders/WO-9999/invoice"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No invoice yet.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_invoiced": {
+                    "value": {
+                      "type": "/problems/not-invoiced",
+                      "title": "Not invoiced",
+                      "status": 409,
+                      "detail": "Repair order WO-2001 has no invoice yet.",
+                      "instance": "/api/v1/repair-orders/WO-2001/invoice"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/items/{item_id}": {
+      "servers": [
+        {
+          "url": "https://{backroom_host}/api/v1",
+          "description": "Backroom",
+          "variables": {
+            "backroom_host": {
+              "default": "backroom-ol3u.onrender.com"
+            }
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getItem",
+        "tags": [
+          "Backroom"
+        ],
+        "summary": "Details of one item",
+        "description": "Called by the atelier when it opens a repair order. If Backroom does not answer, the atelier shows its copy of title and size.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/X-Request-ID"
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "An id (C4): a string, never used for calculations."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                },
+                "examples": {
+                  "item": {
+                    "value": {
+                      "item_id": "42",
+                      "title": "Wool overshirt, 90s",
+                      "category": "Shirts",
+                      "size": "M",
+                      "colour": "brown",
+                      "condition": "good",
+                      "status": "in_repair",
+                      "photo_url": "https://backroom.example/photo.php?id=42"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "No such item.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/X-Request-ID"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "not_found": {
+                    "value": {
+                      "type": "/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No item 999.",
+                      "instance": "/api/v1/items/999"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "One API key per client, sent as Authorization: Bearer <key>. Keys live in environment variables, never in code or chat. The API never accepts a login cookie."
+      }
+    },
+    "parameters": {
+      "X-Request-ID": {
+        "name": "X-Request-ID",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{1,64}$"
+        },
+        "description": "Optional. Kept if it matches the pattern, otherwise replaced by a new UUID; returned in the response."
+      },
+      "number": {
+        "name": "number",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^WO-\\d+$"
+        },
+        "description": "The repair order number.",
+        "example": "WO-2001"
+      }
+    },
+    "headers": {
+      "X-Request-ID": {
+        "description": "The request id of this call, logged on both sides.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "3f2c9a1e-7b4d-4e0a-9c1f-2d8e6b5a4c3d"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "No, a wrong or a revoked API key.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X-Request-ID"
+          },
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "unauthorized": {
+                "value": {
+                  "type": "/problems/unauthorized",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "Send a valid API key: Authorization: Bearer <key>.",
+                  "instance": "/api/v1/repair-orders"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "More than 60 calls per minute for this key.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X-Request-ID"
+          },
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 20
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "rate_limited": {
+                "value": {
+                  "type": "/problems/rate-limited",
+                  "title": "Too many requests",
+                  "status": 429,
+                  "detail": "More than 60 calls in one minute. Try again in 20 seconds.",
+                  "instance": "/api/v1/repair-orders"
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected error. No details.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X-Request-ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "internal_error": {
+                "value": {
+                  "type": "/problems/internal-error",
+                  "title": "Internal error",
+                  "status": 500,
+                  "detail": "Something went wrong on our side. Please try again in a moment.",
+                  "instance": "/api/v1/repair-orders"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The body is larger than 1,000,000 bytes.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/X-Request-ID"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "payload_too_large": {
+                "value": {
+                  "type": "/problems/payload-too-large",
+                  "title": "Payload too large",
+                  "status": 413,
+                  "detail": "The request body is larger than 1,000,000 bytes.",
+                  "instance": "/api/v1/repair-orders"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Money": {
+        "type": "object",
+        "description": "An amount of money (C3).",
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cents (C3)."
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          }
+        }
+      },
+      "Quantity": {
+        "type": "string",
+        "pattern": "^\\d{1,6}(\\.\\d{1,2})?$",
+        "description": "A decimal string, at most 2 decimals (C5).",
+        "examples": [
+          "1",
+          "0.5"
+        ]
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+        "description": "UTC, whole seconds, ending in Z (C2).",
+        "examples": [
+          "2026-12-10T09:15:02Z"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem Details (RFC 9457). Types: /problems/unauthorized (401), /problems/invalid-json (400), /problems/missing-field (422), /problems/invalid-field (422), /problems/unknown-task (422), /problems/too-many-tasks (422), /problems/nothing-to-repair (422), /problems/invalid-page (422), /problems/not-found (404), /problems/approval-already-answered (409), /problems/approval-withdrawn (409), /problems/order-cancelled (409), /problems/not-invoiced (409), /problems/method-not-allowed (405), /problems/rate-limited (429), /problems/payload-too-large (413), /problems/internal-error (500).",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Fixed per kind of error, for programs: /problems/<kind>."
+          },
+          "title": {
+            "type": "string",
+            "description": "Short, the same for every error of this type."
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string",
+            "description": "For people: what went wrong in this request."
+          },
+          "instance": {
+            "type": "string",
+            "description": "The path that was called."
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "The application is awake. No key needed, no data.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "description": "One entry on the atelier's price list.",
+        "required": [
+          "id",
+          "category",
+          "name",
+          "unit",
+          "default_qty",
+          "unit_price_excl_vat"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An id (C4): a string, never used for calculations."
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "default_qty": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "unit_price_excl_vat": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "TaskList": {
+        "type": "object",
+        "description": "The atelier's active price list (only tasks that are still offered).",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          }
+        }
+      },
+      "NewRepairOrder": {
+        "type": "object",
+        "description": "A request to repair one item. At least one task_id or a defect_note (else 422 /problems/nothing-to-repair). Only a defect_note: the atelier adds an Assessment line and asks approval for the real work. If the item already has an open repair order, that order is returned (200) and nothing new is made.",
+        "required": [
+          "item_id",
+          "title",
+          "size"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An id (C4): a string, never used for calculations."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Copied by the atelier; used when Backroom is unreachable and on the invoice."
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "XS",
+              "S",
+              "M",
+              "L",
+              "XL",
+              "XXL"
+            ],
+            "description": "Backroom's sizes."
+          },
+          "task_ids": {
+            "type": "array",
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "An id (C4): a string, never used for calculations."
+            },
+            "description": "0 to 3 task ids from GET /tasks."
+          },
+          "defect_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "What is wrong, in Backroom's words."
+          }
+        }
+      },
+      "RepairOrderLine": {
+        "type": "object",
+        "description": "One row on a repair order.",
+        "required": [
+          "description",
+          "qty",
+          "unit",
+          "unit_price_excl_vat",
+          "done"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "unit_price_excl_vat": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Approval": {
+        "type": "object",
+        "description": "A request from the atelier to do extra work. Only an open approval can be decided.",
+        "required": [
+          "id",
+          "description",
+          "qty",
+          "unit",
+          "unit_price_excl_vat",
+          "note",
+          "status",
+          "requested_at",
+          "answered_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An id (C4): a string, never used for calculations."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "qty": {
+            "$ref": "#/components/schemas/Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "unit_price_excl_vat": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "The tailor's explanation."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "approved",
+              "declined",
+              "withdrawn"
+            ]
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "answered_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Invoice": {
+        "type": "object",
+        "description": "The final bill. Never changes once issued. The PDF: GET /repair-orders/{number}/invoice.",
+        "required": [
+          "number",
+          "issued_at",
+          "vat_rate",
+          "total_excl_vat",
+          "vat_amount",
+          "total_incl_vat"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "issued_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "vat_rate": {
+            "type": "string",
+            "pattern": "^0\\.\\d{1,4}$",
+            "description": "As a decimal string: \"0.23\" = 23 %."
+          },
+          "total_excl_vat": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "vat_amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "total_incl_vat": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "RepairOrder": {
+        "type": "object",
+        "description": "One repair job for one item.",
+        "required": [
+          "number",
+          "item_id",
+          "item_code",
+          "title",
+          "size",
+          "status",
+          "defect_note",
+          "cancel_reason",
+          "created_at",
+          "collected_at",
+          "lines",
+          "total_excl_vat",
+          "approvals",
+          "invoice"
+        ],
+        "properties": {
+          "number": {
+            "type": "string",
+            "pattern": "^WO-\\d+$"
+          },
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An id (C4): a string, never used for calculations."
+          },
+          "item_code": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The atelier's code for this item, the same on every order for it."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "XS",
+              "S",
+              "M",
+              "L",
+              "XL",
+              "XXL"
+            ],
+            "description": "Backroom's sizes."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "assigned",
+              "in_progress",
+              "ready_for_review",
+              "invoiced",
+              "cancelled"
+            ]
+          },
+          "defect_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500,
+            "description": "Set when status is cancelled."
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "collected_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set by PUT .../collection. The order is open while this is null and the status is not cancelled."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairOrderLine"
+            }
+          },
+          "total_excl_vat": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Sum of the lines; the binding amount is on the invoice."
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            }
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Invoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RepairOrderList": {
+        "type": "object",
+        "description": "One page of this client's repair orders, newest first.",
+        "required": [
+          "data",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairOrder"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "All matching orders, over all pages."
+          }
+        }
+      },
+      "Decision": {
+        "type": "object",
+        "description": "Backroom's answer to an open approval.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "declined"
+            ]
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "description": "Details of one item. No purchase or sale price: the atelier does not need them (OWASP API3).",
+        "required": [
+          "item_id",
+          "title",
+          "category",
+          "size",
+          "colour",
+          "condition",
+          "status",
+          "photo_url"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "An id (C4): a string, never used for calculations."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "size": {
+            "type": "string",
+            "enum": [
+              "XS",
+              "S",
+              "M",
+              "L",
+              "XL",
+              "XXL"
+            ],
+            "description": "Backroom's sizes."
+          },
+          "colour": {
+            "type": "string",
+            "enum": [
+              "black",
+              "white",
+              "grey",
+              "navy",
+              "blue",
+              "green",
+              "red",
+              "pink",
+              "beige",
+              "brown"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "enum": [
+              "like_new",
+              "good",
+              "fair"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in_archive",
+              "requested",
+              "in_fitting_room",
+              "sold",
+              "in_repair"
+            ]
+          },
+          "photo_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "Full URL on Backroom's own domain; the atelier shows nothing from other hosts."
+          }
+        }
+      }
+    }
+  }
+}
