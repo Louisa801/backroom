@@ -69,7 +69,18 @@ npm install
 
 Restart VS Code after setting the variable. The test database name must end in `_test`; the tests refuse to run against `DATABASE_URL`.
 
-Run (PowerShell):
+One-time setup (bash, macOS): Playwright uses its own Chromium there instead of Edge.
+
+```bash
+createdb backroom_test
+echo 'export TEST_DATABASE_URL="postgresql://$USER@localhost:5432/backroom_test"' >> ~/.zshrc
+npm install
+npx playwright install chromium
+```
+
+Open a new terminal after setting the variable.
+
+Run (PowerShell or bash, the same commands):
 
 - all tests: `npx playwright test`
 - one file: `npx playwright test tests/e2e/customer.spec.js`

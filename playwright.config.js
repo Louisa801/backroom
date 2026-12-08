@@ -17,7 +17,9 @@ module.exports = defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    channel: 'msedge',            // the Edge already installed on Windows: no browser download
+    // Windows: the Edge that is already installed (no browser download). macOS and Linux:
+    // Playwright's own Chromium (once: `npx playwright install chromium`).
+    channel: process.platform === 'win32' ? 'msedge' : undefined,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
