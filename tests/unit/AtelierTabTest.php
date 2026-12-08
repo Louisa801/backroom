@@ -90,6 +90,17 @@ final class AtelierTabTest extends TestCase
         self::assertFalse($result['orders'][0]['can_receive']);
     }
 
+    public function testAtMostFiveSingleLookupsPerRefresh(): void
+    {
+        for ($n = 1; $n <= 7; $n++) {
+            $this->inRepair("Gone $n", 3000 + $n);
+        }
+        $this->answers = array_merge([$this->list()], array_fill(0, 5, self::problem(404, 'not-found')));
+        $rows = $this->overview()->orders()['orders'];
+        self::assertCount(7, $rows);
+        self::assertCount(6, $this->calls);                    // the list + 5 single orders
+    }
+
     public function testWithoutOpenOrdersTheAtelierIsNotAsked(): void
     {
         self::assertSame(['orders' => [], 'message' => null], $this->overview()->orders());

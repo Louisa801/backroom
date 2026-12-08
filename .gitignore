@@ -3,3 +3,7 @@
 /.phpunit.cache/
 /test-results/
 /playwright-report/
+
+# Secrets never go into git or the image
+.env
+.env.*

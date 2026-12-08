@@ -203,6 +203,7 @@ final class ApiItemsTest extends TestCase
 
     public static function badBaseUrls(): array
     {
-        return [['javascript:alert(1)'], ['ftp://backroom.example'], ['backroom.example'], ['https://a.example/x?y=1'], ['https://user@a.example']];
+        return [['javascript:alert(1)'], ['ftp://backroom.example'], ['backroom.example'], ['https://a.example/x?y=1'], ['https://user@a.example'],
+                ['http://backroom.example']];
     }
 }

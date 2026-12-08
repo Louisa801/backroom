@@ -53,11 +53,11 @@ final class AtelierClientTest extends TestCase
     {
         $this->answers = [self::json(200, self::order('WO-7', 'in_progress')), self::json(200, self::order('WO-7', 'invoiced'))];
         $client = $this->client();
-        $client->decide('WO-7', 'ap/1', 'approved');
+        $client->decide('WO-7', 'ap_1', 'approved');
         $client->collect('WO-7');
 
         self::assertSame('PUT', $this->calls[0]['method']);
-        self::assertSame('https://atelier.example/api/v1/repair-orders/WO-7/approvals/ap%2F1/decision', $this->calls[0]['url']);
+        self::assertSame('https://atelier.example/api/v1/repair-orders/WO-7/approvals/ap_1/decision', $this->calls[0]['url']);
         self::assertSame(['decision' => 'approved'], json_decode($this->calls[0]['body'], true));
         self::assertSame('https://atelier.example/api/v1/repair-orders/WO-7/collection', $this->calls[1]['url']);
     }
@@ -66,7 +66,8 @@ final class AtelierClientTest extends TestCase
     {
         $client = $this->client();
         foreach ([fn () => $client->repairOrder('../admin'), fn () => $client->collect('WO-1?x=1'),
-                  fn () => $client->decide('WO-1', 'a', 'maybe')] as $call) {
+                  fn () => $client->decide('WO-1', 'a', 'maybe'), fn () => $client->decide('WO-1', '..', 'approved'),
+                  fn () => $client->decide('WO-1', '.', 'approved'), fn () => $client->decide('WO-1', 'a/b', 'approved')] as $call) {
             try {
                 $call();
                 self::fail('Expected a refusal.');
@@ -272,7 +273,9 @@ final class AtelierClientTest extends TestCase
     {
         $bad = self::task('13');
         $bad['unit_price_excl_vat'] = ['amount' => 1.5, 'currency' => 'EUR'];
-        $this->answers = [self::json(200, ['data' => [self::task('12'), $bad, 'nonsense']])];
+        $tooDear = self::task('14', 'Gold thread', 99_999_999);
+        $tooDear['default_qty'] = '999999';                    // price x quantity over 999,999.99
+        $this->answers = [self::json(200, ['data' => [self::task('12'), $bad, 'nonsense', $tooDear]])];
         self::assertSame(['12'], array_column($this->client()->tasks(), 'id'));
     }
 
@@ -318,6 +321,8 @@ final class AtelierClientTest extends TestCase
         return [
             'https'            => ['https://orderly-atelier.onrender.com/api/v1/', 'https://orderly-atelier.onrender.com/api/v1'],
             'local http'       => ['http://127.0.0.1:5001/api/v1', 'http://127.0.0.1:5001/api/v1'],
+            'localhost http'   => ['http://localhost:5001/api/v1', 'http://localhost:5001/api/v1'],
+            'http elsewhere'   => ['http://orderly-atelier.onrender.com/api/v1', null],
             'no scheme'        => ['orderly-atelier.onrender.com', null],
             'a password in it' => ['https://u:p@atelier.example/api/v1', null],
             'a query'          => ['https://atelier.example/api/v1?x=1', null],

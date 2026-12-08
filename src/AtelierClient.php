@@ -68,14 +68,10 @@ final class AtelierClient
         return new self($pdo, self::baseUrlFromEnv(), preg_match('/^[\x21-\x7E]{1,200}$/', $key) ? $key : null);
     }
 
-    /** ATELIER_URL, e.g. https://orderly-atelier.onrender.com/api/v1: http(s), a host, no user, query or fragment. */
+    /** ATELIER_URL, e.g. https://orderly-atelier.onrender.com/api/v1 (see ApiV1::baseUrl). */
     public static function baseUrlFromEnv(): ?string
     {
-        $url = rtrim(trim((string) getenv('ATELIER_URL')), '/');
-        $parts = parse_url($url);
-        $valid = is_array($parts) && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && !empty($parts['host'])
-            && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment']);
-        return $valid ? $url : null;
+        return ApiV1::baseUrl((string) getenv('ATELIER_URL'));
     }
 
     public function isConfigured(): bool
@@ -163,7 +159,8 @@ final class AtelierClient
     /** PUT .../approvals/{id}/decision with approved or declined. */
     public function decide(string $number, string $approvalId, string $decision): array
     {
-        if (!in_array($decision, ['approved', 'declined'], true) || !preg_match('/^.{1,64}$/u', $approvalId)) {
+        // Only letters, digits, - and _: "." or ".." would change the path (curl resolves dot segments).
+        if (!in_array($decision, ['approved', 'declined'], true) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/', $approvalId)) {
             throw new InvalidArgumentException('A decision is approved or declined.');
         }
         $path = '/repair-orders/' . self::number($number) . '/approvals/' . rawurlencode($approvalId) . '/decision';

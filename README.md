@@ -217,6 +217,11 @@ A fresh database doesn't need it: `sql/schema.sql` has everything. `tests/db/che
 - `GET /api/v1/items/{id}` with `Authorization: Bearer <key>`: the item's details for the tailor, never a price or a shelf code. No key: 401; unknown item: 404. Errors are Problem Details (`application/problem+json`).
 - Locally `php -S` needs `public/router.php` for these paths; on Render Apache's rewrite rule in `docker/apache.conf` does it.
 
+### Known limits
+
+- The API has no rate limit of its own. The key is 64 random hex characters, so guessing it is not realistic, but every call reaches the database. If that ever matters: a limit per IP address (from the security review of phase 5).
+- `ATELIER_URL` and `PUBLIC_BASE_URL` must use https; plain http is accepted only for `localhost` and `127.0.0.1` (local tests).
+
 ## Demo data at a glance
 
 - 40 items in 5 categories: 27 in the archive (5 of them slow movers), 3 requested, 3 in a fitting room, 7 sold.

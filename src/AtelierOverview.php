@@ -18,7 +18,11 @@ final class AtelierOverview
         'cancelled'        => 'Cancelled by the atelier',
     ];
 
+    /** Orders missing from the open list are asked for one by one; at most this many per refresh. */
+    private const MAX_SINGLE_LOOKUPS = 5;
+
     private Repairs $repairs;
+    private int $lookups = 0;
 
     public function __construct(PDO $pdo, private AtelierClient $atelier)
     {
@@ -129,6 +133,9 @@ final class AtelierOverview
     /** An order that is not in the open list (cancelled or collected), or null when unknown or unreachable. */
     private function single(string $number): ?array
     {
+        if (++$this->lookups > self::MAX_SINGLE_LOOKUPS) {
+            return null;                                    // shown as the last known status; next refresh tries again
+        }
         try {
             return $this->atelier->repairOrder($number);
         } catch (AtelierUnavailableException|AtelierRefusedException) {

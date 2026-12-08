@@ -18,6 +18,7 @@ final class AtelierFormat
     public static function task(mixed $task): array
     {
         $task = self::object($task);
+        self::times(self::cents($task['unit_price_excl_vat'] ?? null), self::quantity($task, 'default_qty'));   // fits NUMERIC(8,2)
         return [
             'id'          => self::text($task, 'id', 64),
             'category'    => self::text($task, 'category', 40),

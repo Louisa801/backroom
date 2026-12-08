@@ -184,11 +184,24 @@ final class ApiV1
                 $hashes[] = $hash;
             }
         }
-        $base = rtrim(trim((string) getenv('PUBLIC_BASE_URL')), '/');
-        $parts = parse_url($base);
-        $valid = is_array($parts) && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && !empty($parts['host'])
-            && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment']);
-        return ['key_hashes' => $hashes, 'public_base_url' => $valid ? $base : null];
+        return ['key_hashes' => $hashes, 'public_base_url' => self::baseUrl((string) getenv('PUBLIC_BASE_URL'))];
+    }
+
+    /**
+     * A base URL from a setting, or null: https with a host and no user, query or fragment;
+     * plain http only for this computer (localhost, 127.0.0.1), so a key never travels unencrypted.
+     * Also used for ATELIER_URL (AtelierClient).
+     */
+    public static function baseUrl(string $url): ?string
+    {
+        $url = rtrim(trim($url), '/');
+        $parts = parse_url($url);
+        if (!is_array($parts) || empty($parts['host']) || isset($parts['user']) || isset($parts['query']) || isset($parts['fragment'])) {
+            return null;
+        }
+        $scheme = $parts['scheme'] ?? '';
+        $local = in_array(strtolower($parts['host']), ['localhost', '127.0.0.1'], true);
+        return $scheme === 'https' || ($scheme === 'http' && $local) ? $url : null;
     }
 
     /** The request headers, names in lower case. */
