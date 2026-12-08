@@ -89,6 +89,19 @@ Run (PowerShell or bash, the same commands):
 
 The demo data uses dates relative to the moment you reset, so the dashboard always shows figures for today and this week. Reset again before a demo.
 
+### Both apps together (Assignment 3)
+
+`tests/e2e-flow/` runs one repair through the screens of **both real apps**: Backroom sends an item, the atelier's front desk and tailor do the work and ask approval for extra work, Backroom approves, the atelier invoices, and Backroom takes the item back. A second test shows Backroom with the atelier down. It needs Orderly Atelier's code on the same machine (with its `.venv`), and an extra empty database for it whose name ends in `_test`. Both databases are reset before every test; the two apps use made-up test keys, never real ones.
+
+```bash
+createdb orderly_atelier_flow_test     # once
+export ORDERLY_DIR="/path/to/Orderly Atelier Code"
+export ORDERLY_FLOW_DATABASE_URL="postgresql://<user>@localhost:5432/orderly_atelier_flow_test"
+npx playwright test -c playwright.flow.config.js
+```
+
+(`TEST_DATABASE_URL` must be set as above. Ports used: 8110 to 8112 and 8119.)
+
 ## Deploy to Render
 
 The app runs on [Render](https://render.com) as a **Docker web service** (the `Dockerfile` in this repo: PHP 8.3 with Apache, web root `public/`) with a **Render PostgreSQL 17** database. Both on the free plan, in the same region. All commands below are for PowerShell on your laptop.

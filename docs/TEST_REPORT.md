@@ -41,6 +41,17 @@ What the new tests cover:
 | `AtelierFaultTest` | Over real HTTP against the fake atelier: asleep (breaker opens after 3 calls, health closes it), too slow (gives up after 3 x 3 s), a wrong key. |
 | `atelier.spec.js` | 4 end-to-end flows in the browser against the fake atelier (see README). |
 
-Not tested here: Apache's rewrite rule in Docker (no Docker on this Mac; checked on Render after deploying), and the real Orderly Atelier (phase 6).
+Not tested here: Apache's rewrite rule in Docker (no Docker on this Mac; checked on Render after deploying), and the real Orderly Atelier (see phase 6 below).
 
 One unrelated PHPUnit run failed once during this phase and passed in the 14 runs after it; the failing test was not captured. Watch for it.
+
+## Phase 6: both real apps together (2026-12-08)
+
+`npx playwright test -c playwright.flow.config.js` (README, "Both apps together") starts the real Orderly Atelier (flask, its own `orderly_atelier_flow_test` database, `--history none`) and Backroom twice (php -S, 4 workers): once connected to the atelier, once to a port where nothing listens. Made-up test keys connect the two; only their sha256 is stored, as in production.
+
+| Test | What it shows | Result |
+|---|---|---|
+| one repair through both apps | Backroom sends (task list from the real price list) -> front desk receives the item and assigns Jan -> Jan starts, ticks "Replace zip", asks approval for "Replace lining" -> Backroom approves on the Atelier tab -> Jan ticks it and finishes -> front desk converts to invoice -> Backroom sees "Ready to collect, repair cost EUR 57.00" and receives the item; the atelier marks it collected. | pass |
+| the atelier is down | Backroom shows the error notice and the last known status; sending waits ("waking up"); nothing changes in either database; the rest of the staff screen works. | pass |
+
+2 tests, all pass, in about 7 seconds (run twice in a row).
