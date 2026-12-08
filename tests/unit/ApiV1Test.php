@@ -11,7 +11,7 @@ final class ApiV1Test extends TestCase
 
     private function api(array $config = []): ApiV1
     {
-        return new ApiV1(fn (): PDO => $this->pdo, $config + ['key_hashes' => [], 'public_base_url' => null]);
+        return new ApiV1(fn (): PDO => $this->pdo, $config + ['key_hashes' => [], 'public_base_url' => null], static fn () => null);
     }
 
     public function testHealthNeedsNoKey(): void
@@ -46,8 +46,8 @@ final class ApiV1Test extends TestCase
     public function testADatabaseThatFailsIsA500WithoutDetails(): void
     {
         $api = new ApiV1(static fn (): PDO => throw new RuntimeException('could not connect to secret-host'),
-            ['key_hashes' => [], 'public_base_url' => null]);
-        $response = @$api->handle('GET', '/api/v1/health', []);
+            ['key_hashes' => [], 'public_base_url' => null], static fn () => null);
+        $response = $api->handle('GET', '/api/v1/health', []);
         self::assertSame(500, $response['status']);
         self::assertSame('/problems/internal-error', $response['body']['type']);
         self::assertStringNotContainsString('secret-host', json_encode($response['body']));

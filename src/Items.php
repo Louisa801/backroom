@@ -135,6 +135,29 @@ final class Items
         ];
     }
 
+    /**
+     * One item for the atelier's API (Assignment 3, R1), whatever its status. No prices, no
+     * shelf code: the atelier does not need them.
+     *
+     * @return array{id: int, title: string, category: string, size: string, colour: string, condition: string, status: string, photo_id: ?int, photo_path: ?string}|null
+     */
+    public function forAtelier(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT i.id, i.title, c.name AS category, i.size, i.colour, i.condition, i.status, i.photo_id, i.photo_path
+             FROM items i JOIN categories c ON c.id = i.category_id
+             WHERE i.id = :id'
+        );
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $row['id'] = (int) $row['id'];
+        $row['photo_id'] = $row['photo_id'] === null ? null : (int) $row['photo_id'];
+        return $row;
+    }
+
     /** The query string of valid filters, e.g. "size=M&colour=navy" (for links that keep the filters). */
     public static function filterQuery(array $filters): string
     {

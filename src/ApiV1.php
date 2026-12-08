@@ -22,15 +22,24 @@ final class ApiV1
 
     /** Path pattern => [allowed method, handler]. */
     private const ROUTES = [
-        '#^/api/v1/health$#' => ['GET', 'health'],
+        '#^/api/v1/health$#'                 => ['GET', 'health'],
+        '#^/api/v1/items/(?<id>[^/]*)$#'     => ['GET', 'item'],
     ];
+
+    /** The contract's maximum lengths for an item. */
+    private const MAX_TITLE = 200;
+    private const MAX_CATEGORY = 60;
 
     /**
      * @param Closure(): PDO $connect the database connection, made only when a route needs it
      * @param array{key_hashes: list<string>, public_base_url: ?string} $config see configFromEnv()
+     * @param ?Closure(string): void $log where log lines go (default: PHP's error log)
      */
-    public function __construct(private Closure $connect, private array $config)
+    public function __construct(private Closure $connect, private array $config, private ?Closure $log = null)
     {
+        $this->log ??= static function (string $line): void {
+            error_log($line);
+        };
     }
 
     /**
@@ -48,7 +57,7 @@ final class ApiV1
             $response = $this->route(strtoupper($method), $path, $headers);
         } catch (Throwable $e) {
             // The details go to the server's log, never to the caller.
-            error_log("api req=$requestId internal error: " . $e::class . ': ' . $e->getMessage());
+            ($this->log)("api req=$requestId internal error: " . $e::class . ': ' . $e->getMessage());
             $response = self::problem('internal-error', 'Something went wrong on our side. Please try again in a moment.', $path);
         }
 
@@ -58,7 +67,7 @@ final class ApiV1
             'X-Content-Type-Options' => 'nosniff',
             'X-Request-ID'           => $requestId,
         ];
-        error_log(sprintf('api req=%s %s %s %d', $requestId, preg_replace('/[^A-Z]/', '', strtoupper($method)),
+        ($this->log)(sprintf('api req=%s %s %s %d', $requestId, preg_replace('/[^A-Z]/', '', strtoupper($method)),
             self::safeForLog($path), $response['status']));
         return $response;
     }
@@ -84,6 +93,51 @@ final class ApiV1
     {
         ($this->connect)()->query('SELECT 1');
         return ['status' => 200, 'headers' => [], 'body' => ['status' => 'ok']];
+    }
+
+    /**
+     * GET /items/{id}: the details the tailor needs, for any status. Never a price or a shelf
+     * code (data minimisation). The key is checked first, so without it nobody learns whether
+     * an item exists.
+     */
+    private function item(array $match, array $headers, string $path): array
+    {
+        if (!$this->hasValidKey($headers['authorization'] ?? null)) {
+            return self::problem('unauthorized', 'A valid API key is required (Authorization: Bearer <key>).', $path);
+        }
+        $id = $match['id'];
+        $item = preg_match('/^[1-9][0-9]{0,8}$/', $id) ? (new Items(($this->connect)()))->forAtelier((int) $id) : null;
+        if ($item === null) {
+            return self::problem('not-found', "There is no item $id.", $path);
+        }
+        $base = $this->config['public_base_url'];
+        return ['status' => 200, 'headers' => [], 'body' => [
+            'item_id'   => (string) $item['id'],
+            'title'     => mb_substr($item['title'], 0, self::MAX_TITLE),
+            'category'  => mb_substr($item['category'], 0, self::MAX_CATEGORY),
+            'size'      => $item['size'],
+            'colour'    => $item['colour'],
+            'condition' => $item['condition'],
+            'status'    => $item['status'],
+            'photo_url' => $base === null ? null : $base . Items::photoUrl($item['photo_id'], $item['photo_path']),
+        ]];
+    }
+
+    /**
+     * The atelier's key: "Bearer <key>", whose SHA-256 is one of the configured hashes.
+     * Only hashes are stored; hash_equals compares in constant time.
+     */
+    private function hasValidKey(?string $authorization): bool
+    {
+        if ($authorization === null || !preg_match('/^Bearer ([\x21-\x7E]{1,200})$/i', trim($authorization), $m)) {
+            return false;
+        }
+        $given = hash('sha256', $m[1]);
+        $valid = false;
+        foreach ($this->config['key_hashes'] as $hash) {
+            $valid = hash_equals($hash, $given) || $valid;      // no early exit: same time for every hash
+        }
+        return $valid;
     }
 
     /** @return array{status: int, headers: array<string, string>, body: array} */
@@ -114,10 +168,27 @@ final class ApiV1
         return mb_substr((string) preg_replace('/[\x00-\x1F\x7F]/u', '?', $text), 0, 200);
     }
 
-    /** The settings, from environment variables (never from code). */
+    /**
+     * The settings, from environment variables (never from code):
+     * ORDERLY_API_KEY_HASH  SHA-256 (hex) of the atelier's key; two, separated by a comma, while a key is replaced
+     * PUBLIC_BASE_URL       e.g. https://backroom-ol3u.onrender.com, for absolute photo URLs
+     *
+     * @return array{key_hashes: list<string>, public_base_url: ?string}
+     */
     public static function configFromEnv(): array
     {
-        return ['key_hashes' => [], 'public_base_url' => null];
+        $hashes = [];
+        foreach (explode(',', (string) getenv('ORDERLY_API_KEY_HASH')) as $hash) {
+            $hash = strtolower(trim($hash));
+            if (preg_match('/^[0-9a-f]{64}$/', $hash)) {
+                $hashes[] = $hash;
+            }
+        }
+        $base = rtrim(trim((string) getenv('PUBLIC_BASE_URL')), '/');
+        $parts = parse_url($base);
+        $valid = is_array($parts) && in_array($parts['scheme'] ?? '', ['http', 'https'], true) && !empty($parts['host'])
+            && !isset($parts['user']) && !isset($parts['query']) && !isset($parts['fragment']);
+        return ['key_hashes' => $hashes, 'public_base_url' => $valid ? $base : null];
     }
 
     /** The request headers, names in lower case. */
