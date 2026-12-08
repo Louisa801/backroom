@@ -1,5 +1,36 @@
 # Test report
 
+## Summary (after phase 7, 2026-12-08)
+
+| Suite | Baseline (A2) | Now |
+|---|---|---|
+| PHPUnit (`vendor/bin/phpunit`) | 260 tests | **460 tests**, all pass |
+| Database rules (`tests/db/rejections.sql`) | 21 PASS | **36 PASS** |
+| Migration check (`tests/db/check_migration.sh`) | – | PASS: an A2 database, migrated twice, equals `sql/schema.sql` |
+| Playwright, Backroom with the fake atelier (`npx playwright test`) | 9 tests | **13 tests**, all pass |
+| Playwright, both real apps (`npx playwright test -c playwright.flow.config.js`) | – | **4 tests**, all pass |
+| Deliberately broken lines noticed (phase 7.2) | – | 4 of 4 on this side (the other 4 are the atelier's rules) |
+| `composer audit` | – | no advisories |
+
+No tests were removed. Line coverage is not measured here: no coverage driver (Xdebug or PCOV) is
+installed, and adding one was not part of the plan.
+
+Per risk of the assignment:
+
+| Risk | How it is tested | Where |
+|---|---|---|
+| The apps disagree on the API | The shared contract (1.1.0, same sha256 as the atelier's copy); Backroom's answers and requests validated against its schemas; the fake atelier keeps the contract too | `ContractTest`; both apps together |
+| Someone without the key reads items | Only the sha256 of the atelier's key is configured; 6 wrong forms of the header; no key configured means everything 401 | `ApiItemsTest`; break 3 |
+| The same item sent twice | A double click or a retry returns the same order; across both apps, a lost answer then sending again gives one order | `RepairDeskSendTest`; phase 7.1; break 1 |
+| The atelier slow, asleep or down | 3 s budget, retries only when useful, breaker in the database, waking screen; over real HTTP against the fake; with the real atelier switched off | `AtelierClientTest`, `AtelierFaultTest`, two-app test 2; breaks 4 and 5 |
+| Half-saved data | The atelier first, then one transaction; refusals change nothing | `RepairDeskSendTest`, `atelier.spec.js` |
+| Data out of step | Cancelled, unknown, vanished, in repair without an order: each named by "Check with atelier" | `AtelierTabTest`; phase 7.1 |
+| Wrong margin | Repair cost in the gross margin, "Repaired items sold", label | `DashboardTest`, `RepairedLabelTest` |
+| Bad data in the database | 15 new database rules, each with a rejection test | `tests/db/rejections.sql` 22-36 |
+
+Not yet measured: Apache's rewrite rule in Docker, the live smoke test and cold start (phase 8), and
+Louisa's hand checks (`tests/MANUAL_CHECKLIST.md`) and the hand test round R02 (phase 9).
+
 ## Baseline (before Assignment 3)
 
 Measured on 2026-12-06 at commit `94f908a` (the Assignment 2 version), on a Mac (PHP 8.3.37, PostgreSQL 17, Node 26), before any Assignment 3 change.
