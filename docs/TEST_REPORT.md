@@ -15,3 +15,32 @@ How it was run:
 - `DATABASE_URL` pointed at a local `backroom_test` database, freshly reset with `sql/schema.sql` + `sql/seed.sql` (40 items).
 - Playwright used `TEST_DATABASE_URL` (the same local `backroom_test`) and **Chromium** instead of Edge, because Edge is not installed on the Mac. For this baseline the browser was switched with a temporary config outside the repository; `playwright.config.js` itself is unchanged. Switching the config to Chromium is a separate Assignment 3 step.
 - The site itself (`php -S localhost:8000 -t public` on a local `backroom` database) served the archive, and `/staff` redirected to the login page.
+
+## Phase 5: Backroom side of Assignment 3 (2026-12-08)
+
+Measured on branch `assignment-3` on a Mac (PHP 8.3.37, PostgreSQL 17, Node 26, Chromium), with `DATABASE_URL` on a local `backroom_a3` and `TEST_DATABASE_URL` on a local `backroom_a3_test` (both freshly reset).
+
+| Suite | Command | Result |
+|---|---|---|
+| Unit, database and HTTP tests (PHPUnit) | `vendor/bin/phpunit` | 456 tests, all pass (baseline 260) |
+| Database constraint tests | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f tests/db/rejections.sql` | 36 PASS (baseline 21) |
+| Migration check | `bash tests/db/check_migration.sh` | PASS: an Assignment 2 database (40 items), migrated twice, equals `sql/schema.sql` |
+| End-to-end tests (Playwright) | `npx playwright test` | 13 tests, all pass (baseline 9) |
+
+What the new tests cover:
+
+| Test file | What |
+|---|---|
+| `ApiV1Test`, `ApiRouterTest` | The API's front controller (health, 404/405/500 as Problem Details, request id) and the router over real HTTP: no redirect, old files still work, no CORS. |
+| `ApiItemsTest` | R1: exactly the contract's fields, never a price or shelf code, every status, absolute photo URL, the key (6 wrong forms, 401 before 404, two active keys), the key never logged, settings from the environment. |
+| `RepairsTest` | R2: send from the archive or a fitting room (counts as returned, the request closes), same order twice, refusals per status, receive once, the status copy. |
+| `AtelierClientTest`, `AtelierFormatTest`, `AtelierTransportTest` | The client with a scripted transport: retries only after a time-out, 503 or 429; the breaker (3 failures, 30 s, one trial call, only one page gets it); the price-list cache; answers checked against the contract; money in cents without floats. The real curl transport over HTTP: 3 s time-out, no redirect, 256 KB limit, no proxy, only http(s). |
+| `RepairDeskSendTest`, `AtelierTabTest` | R3-R7: the atelier first, then the database; nothing half saved; refusals as clear messages; margins with and without extra work; take back invoiced and cancelled orders; every difference in the check. |
+| `RepairedLabelTest`, `DashboardTest` | R8: repair costs in the gross margin, "Repaired items sold", the label on the card and item page. |
+| `ContractTest` | The contract file is version 1.1.0 with the agreed hash; Backroom's answers and requests match its schemas (opis/json-schema); the contract's own examples are understood; the fake atelier keeps the contract. |
+| `AtelierFaultTest` | Over real HTTP against the fake atelier: asleep (breaker opens after 3 calls, health closes it), too slow (gives up after 3 x 3 s), a wrong key. |
+| `atelier.spec.js` | 4 end-to-end flows in the browser against the fake atelier (see README). |
+
+Not tested here: Apache's rewrite rule in Docker (no Docker on this Mac; checked on Render after deploying), and the real Orderly Atelier (phase 6).
+
+One unrelated PHPUnit run failed once during this phase and passed in the 14 runs after it; the failing test was not captured. Watch for it.

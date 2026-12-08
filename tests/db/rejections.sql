@@ -257,4 +257,15 @@ SELECT pg_temp.expect_rejected('34. an integration state that is not a JSON obje
     INSERT INTO integration_state (name, value) VALUES ('atelier_breaker', '[1]') $q$, 'integration_state_value_check');
 ROLLBACK;
 
+-- Assignment 3: the contract's limits (Q3).
+BEGIN;
+SELECT pg_temp.expect_rejected('35. an item title over 200 characters', $q$
+    UPDATE items SET title = repeat('t', 201) WHERE id = 1 $q$, 'items_title_length');
+ROLLBACK;
+
+BEGIN;
+SELECT pg_temp.expect_rejected('36. a category name over 60 characters', $q$
+    INSERT INTO categories (name) VALUES (repeat('c', 61)) $q$, 'categories_name_length');
+ROLLBACK;
+
 SELECT 'All constraint tests passed.';

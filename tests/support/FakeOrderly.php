@@ -25,7 +25,7 @@ final class FakeOrderly
     public function __construct(private string $file)
     {
         $this->state = is_file($file) ? (json_decode((string) file_get_contents($file), true) ?: []) : [];
-        $this->state += ['orders' => [], 'next' => 2001, 'asleep_until' => 0];
+        $this->state += ['orders' => [], 'next' => 2001, 'asleep_until' => 0, 'delay' => 0];
     }
 
     /** @return array{0: int, 1: array, 2: array<string, string>} status, body, headers */
@@ -33,6 +33,9 @@ final class FakeOrderly
     {
         if (str_starts_with($path, '/__control/')) {
             return $this->control($method, substr($path, 11), json_decode($body, true) ?: []);
+        }
+        if ($this->state['delay'] > 0) {
+            sleep($this->state['delay']);               // a slow atelier
         }
         if (time() < $this->state['asleep_until']) {
             return self::problem(503, 'internal-error');
@@ -158,9 +161,11 @@ final class FakeOrderly
             return self::problem(405, 'method-not-allowed');
         }
         if ($what === 'reset') {
-            $this->state = ['orders' => [], 'next' => 2001, 'asleep_until' => 0];
+            $this->state = ['orders' => [], 'next' => 2001, 'asleep_until' => 0, 'delay' => 0];
         } elseif ($what === 'sleep') {
             $this->state['asleep_until'] = time() + (int) ($body['seconds'] ?? 0);
+        } elseif ($what === 'slow') {
+            $this->state['delay'] = max(0, min(10, (int) ($body['seconds'] ?? 0)));
         } elseif (preg_match('#^orders/(WO-\d+)$#', $what, $m) && isset($this->state['orders'][$m[1]])) {
             $order = &$this->state['orders'][$m[1]];
             foreach (['status', 'cancel_reason'] as $field) {

@@ -56,6 +56,7 @@ Database constraint tests check that the database refuses bad data (negative pri
 | `buyin.spec.js` | A buy-in with a real photo appears in the archive with that photo. |
 | `two-tablets.spec.js` | Two tablets want the same item: one gets it, the other is told it was just taken. |
 | `login.spec.js` | A staff page without a login goes to the login page and back afterwards; a wrong password shows a plain message. |
+| `atelier.spec.js` | Assignment 3, against a fake Orderly Atelier: send an item, approve extra work, receive it back with its repair cost; a sleeping atelier wakes up; a cancelled order and "Check with atelier"; an unreachable atelier changes nothing. |
 
 The tests never touch your own data. They use a separate test database, reset with `schema.sql` + `seed.sql` before **every** test, so each test runs on its own and in any order. Playwright starts its own PHP server on port 8100 with that database (your `localhost:8000` keeps running).
 
@@ -179,6 +180,42 @@ Open the `https://backroom-….onrender.com` address Render shows:
 - **Free database:** it has an expiry date (shown on the database page). Upgrade it or make a new one before then.
 - **Before a demo:** the demo data uses dates relative to the moment it's loaded. To get fresh "today" and "this week" figures, repeat step 3 **and then step 4**.
 - **Local Docker test:** Docker isn't needed for Render. To test the image on a PC with Docker Desktop, run `docker build -t backroom .` and then `docker run --rm -p 10000:10000 -e DATABASE_URL=postgresql://backroom:YOURPASSWORD@host.docker.internal:5432/backroom backroom`, and open http://localhost:10000. Inside the container, `localhost` would be the container itself, which is why the database host is `host.docker.internal`.
+
+## Assignment 3: repairs by Orderly Atelier
+
+Backroom sends items to Orderly Atelier, a clothing repair workshop, and the atelier reads item details from Backroom. Both sides follow `contract/openapi.json` (version 1.1.0; the same file and `.sha256` as in the atelier's repository). What staff can do is in SPEC.md, "Assignment 3".
+
+### Settings (environment variables, never in code)
+
+| Variable | Example | What |
+|---|---|---|
+| `ATELIER_URL` | `https://orderly-atelier.onrender.com/api/v1` | The atelier's API (http or https, no user, query or fragment). Empty: the atelier pages say the connection is not set up. |
+| `ATELIER_KEY` | (secret) | The key the atelier gave Backroom: made in Orderly Atelier with `flask --app app create-api-client Backroom`. |
+| `ORDERLY_API_KEY_HASH` | 64 hex characters | The SHA-256 of the key the atelier uses to call Backroom. Only the hash is stored here; the key itself goes into the atelier's `ORDERLY_BACKROOM_KEY`. While a key is replaced, two hashes separated by a comma both work. |
+| `PUBLIC_BASE_URL` | `https://backroom-ol3u.onrender.com` | Backroom's own address, for absolute photo URLs in the API. Must be the same host as the atelier's `ORDERLY_BACKROOM_URL`. |
+
+Making the atelier's key for Backroom, in your own terminal (never in a chat or a file):
+
+```bash
+php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'     # the key: give it to the atelier (ORDERLY_BACKROOM_KEY)
+printf '%s' 'THE-KEY' | shasum -a 256                 # its hash: ORDERLY_API_KEY_HASH on Render
+```
+
+### Updating a database that already has data
+
+The tables of Assignment 2 get the new status `in_repair` and the tables `repair_orders` and `integration_state` with one migration. It only adds and is safe to run twice. Run it once, before deploying the Assignment 3 code:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/migrations/001_atelier.sql
+```
+
+A fresh database doesn't need it: `sql/schema.sql` has everything. `tests/db/check_migration.sh` checks that an Assignment 2 database with its data, migrated twice, ends with exactly the schema of `sql/schema.sql`.
+
+### API for the atelier
+
+- `GET /api/v1/health`: `{"status": "ok"}`, no key.
+- `GET /api/v1/items/{id}` with `Authorization: Bearer <key>`: the item's details for the tailor, never a price or a shelf code. No key: 401; unknown item: 404. Errors are Problem Details (`application/problem+json`).
+- Locally `php -S` needs `public/router.php` for these paths; on Render Apache's rewrite rule in `docker/apache.conf` does it.
 
 ## Demo data at a glance
 

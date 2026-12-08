@@ -134,3 +134,19 @@ The same 5 flows as the automated tests in `tests/e2e/`, clicked through by hand
 | ✓ | Buy-in: add an item with a real photo, and it appears in the archive with its photo. |
 | ✓ | Two tablets, same item: two browsers request the same item; one gets it, the other gets the "taken" message. |
 | ✓ | Login protection: a staff page without login goes to the login page, and after logging in you return to it. |
+## Assignment 3: repairs by Orderly Atelier
+
+To check by hand (Louisa), on a laptop and at 375px. Not done yet. Locally Backroom can talk to a fake atelier:
+`FAKE_ORDERLY_STATE=/tmp/fake.json php -S 127.0.0.1:8101 tests/support/fake_orderly.php`, then start Backroom with `ATELIER_URL=http://127.0.0.1:8101/api/v1` and `ATELIER_KEY=e2e-fake-atelier-key`. With the real atelier: phase 6.
+
+| ✓ | Check |
+|---|---|
+|   | Item page (logged in): "Send to atelier" is there; logged out it is not. |
+|   | Send to atelier: ticking tasks updates the estimate and the margin; a 4th task can't be ticked; only a description shows "Assessment + quote to follow". |
+|   | Sending: the item disappears from the archive and the tablet, and appears on the Atelier tab as "Waiting at the atelier". |
+|   | From a fitting room: the item counts as handled; the request closes when it was the last one. |
+|   | Atelier tab: the statuses read well, also without colour; "Last updated" changes every 15 s. |
+|   | Approve/Decline: the margin from/to is understandable; the message after pressing is clear. |
+|   | Receive from atelier: the toast shows the shelf code in bold and the repair cost; the item is back in the archive with "Repaired by our atelier". |
+|   | Dashboard: "Repaired items sold" and the gross margin after repair costs. |
+|   | Atelier asleep or down: the messages are clear and nothing is half saved. |

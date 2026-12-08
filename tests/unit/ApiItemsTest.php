@@ -83,6 +83,10 @@ final class ApiItemsTest extends TestCase
 
     public function testTitleAndCategoryStayWithinTheContract(): void
     {
+        // The database refuses these lengths since Q3; the API cuts them anyway (defence in depth).
+        // Dropping the rules here is rolled back with the rest of the test.
+        $this->pdo->exec('ALTER TABLE items DROP CONSTRAINT items_title_length');
+        $this->pdo->exec('ALTER TABLE categories DROP CONSTRAINT categories_name_length');
         $id = $this->makeItem(str_repeat('é', 250));
         $this->pdo->exec("UPDATE categories SET name = '" . str_repeat('c', 80) . "' WHERE id = {$this->categoryId}");
         $body = $this->get("/api/v1/items/$id")['body'];

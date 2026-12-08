@@ -160,3 +160,18 @@ Ideas for the shop itself, not for the app:
 14. **Customers write their name on their request**, so staff can call them and hang the items for the right person.
 15. **A rack in front of each fitting room, divided into sections:** a name card on a hanger per customer, and one section for items that go back to the archive.
 16. **A couch in front of the fitting rooms** for people who are waiting.
+## Assignment 3: the atelier (no mockup)
+
+There are no Assignment 1 mockups for these screens; they reuse the existing components (cards, pills, notices, toasts, buttons) and the staff header.
+
+| Screen | Decision | Reason |
+|---|---|---|
+| Send to atelier | Checkboxes for the tasks; a 4th one is disabled once 3 are chosen | SPEC: at most 3 tasks; the server refuses more anyway. |
+| Send to atelier | Estimate and new margin update while ticking (JavaScript), and are also shown by the server after a refused form | Without JavaScript the page still works; the numbers are worked out the same way in `RepairDesk::estimate` and `Repairs::margin`. |
+| Send to atelier | A sleeping atelier: a status line, checked every 5 s for 90 s, then "Try again" | SPEC R3; Render's free plan sleeps after 15 minutes. |
+| Atelier tab | Each status is a pill with text, plus a colour | SPEC: never by colour alone. |
+| Atelier tab | Approve/Decline on a card per question, with the margin before and after | SPEC R5. |
+| Dashboard | Four tiles: 2 columns from 600px, 4 from 1100px | The new figure "Repaired items sold" (R8). |
+| Slow movers | A "Send to atelier" link in a last column | SPEC R3. |
+
+Later: a filter or sort on the Atelier tab once there are many orders; showing the atelier's invoice PDF (`GET /repair-orders/{number}/invoice`) to staff.
