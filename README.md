@@ -237,6 +237,6 @@ A fresh database doesn't need it: `sql/schema.sql` has everything. `tests/db/che
 
 ## Demo data at a glance
 
-- 40 items in 5 categories: 27 in the archive (5 of them slow movers), 3 requested, 3 in a fitting room, 7 sold.
+- 41 items in 5 categories: 28 in the archive (6 of them slow movers, among them the wool overshirt of 74 days for the Assignment 3 demo), 3 requested, 3 in a fitting room, 7 sold.
 - 7 try-on requests: one each `new`, `fetching` and `ready`, plus 4 `closed` this week (7 of 16 tried items bought).
 - Item photos are placeholder SVGs in `public/assets/uploads/seed/`.

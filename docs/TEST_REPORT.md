@@ -51,7 +51,9 @@ One unrelated PHPUnit run failed once during this phase and passed in the 14 run
 
 | Test | What it shows | Result |
 |---|---|---|
-| one repair through both apps | Backroom sends (task list from the real price list) -> front desk receives the item and assigns Jan -> Jan starts, ticks "Replace zip", asks approval for "Replace lining" -> Backroom approves on the Atelier tab -> Jan ticks it and finishes -> front desk converts to invoice -> Backroom sees "Ready to collect, repair cost EUR 57.00" and receives the item; the atelier marks it collected. | pass |
+| the demo: one repair through both apps | The manager's dashboard lists the wool overshirt (74 days) among the slow movers -> Send to atelier; Backroom sends (task list from the real price list) -> front desk receives the item and assigns Jan -> Jan starts, ticks "Replace zip", asks approval for "Replace lining" -> Backroom approves on the Atelier tab -> Jan ticks it and finishes -> front desk converts to invoice -> Backroom sees "Ready to collect, repair cost EUR 57.00" and receives the item; the atelier marks it collected. | pass |
 | the atelier is down | Backroom shows the error notice and the last known status; sending waits ("waking up"); nothing changes in either database; the rest of the staff screen works. | pass |
 
-2 tests, all pass, in about 7 seconds (run twice in a row).
+2 tests, all pass, in about 7 seconds (run three times in a row). The traces of a passing run are kept outside the repo, with the assignment files (`bewijs/`), as evidence; open one with `npx playwright show-trace <file>`.
+
+Demo data (step 6.2): `sql/seed.sql` now has a 41st item, "Wool overshirt, 90s" (buy-in 9, 74 days ago, cash EUR 14.00), the slow mover of the demo script. Every suite was run again after the change: PHPUnit 460 pass, 36 DB rules pass, migration check PASS, Playwright 13 pass.

@@ -38,8 +38,8 @@ async function orderlyAs(browser, username) {
 }
 
 /** Send the item to the atelier from Backroom, with one task (its label); returns the order number. */
-async function sendFromBackroom(page, item, task) {
-  await page.goto(`/staff/atelier_send.php?item=${item.id}`);
+async function sendFromBackroom(page, item, task, { open = true } = {}) {
+  if (open) await page.goto(`/staff/atelier_send.php?item=${item.id}`);
   await page.getByRole('checkbox', { name: task }).check();
   await page.getByLabel('What is wrong?').fill('Zip broken at the bottom');
   await page.getByRole('button', { name: 'Send to atelier' }).click();
@@ -54,12 +54,20 @@ async function logInBackroom(page) {
   await expect(page).toHaveURL(/\/staff\/$/);
 }
 
-test('one repair through both apps: send, approve extra work, invoice, receive', async ({ page, browser }) => {
-  const item = archiveItem();
+test('the demo: one repair through both apps, send, approve extra work, invoice, receive', async ({ page, browser }) => {
+  // The demo item (plan, chapter 10): the wool overshirt, 74 days in the archive.
+  const [id, shelf] = sql("SELECT id || '|' || shelf_code FROM items WHERE title = 'Wool overshirt, 90s'").split('|');
+  const item = { id, title: 'Wool overshirt, 90s', shelf };
   await logInBackroom(page);
 
+  // Backroom: the manager's dashboard lists it among the slow movers, with a Send to atelier link.
+  await page.goto('/manager/');
+  await expect(page.locator('.slow-table tr', { hasText: item.title })).toContainText('74');
+  await page.getByRole('link', { name: `Send to atelier: ${item.title}` }).click();
+  await expect(page.getByRole('heading', { name: 'Send to atelier' })).toBeVisible();
+
   // Backroom (R3): the task list comes from the real atelier's price list.
-  const number = await sendFromBackroom(page, item, /^Replace zip · €12.00/);
+  const number = await sendFromBackroom(page, item, /^Replace zip · €12.00/, { open: false });
   expect(number).toMatch(/^WO-\d+$/);
   expect(sql(`SELECT status FROM items WHERE id = ${item.id}`)).toBe('in_repair');
   const orderId = flow.orderlySql(`SELECT id FROM work_orders WHERE number = '${number}'`);
