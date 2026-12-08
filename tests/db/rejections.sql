@@ -181,4 +181,69 @@ SELECT pg_temp.expect_accepted('21. reuse the shelf code of a sold item', $q$
     FROM items WHERE title = 'Rejections test: sold item' $q$);
 ROLLBACK;
 
+-- Assignment 3: repair orders (R2).
+BEGIN;
+SELECT pg_temp.expect_accepted('22. an item can be in repair', $q$
+    UPDATE items SET status = 'in_repair' WHERE id = 1 $q$);
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('23. a second open repair order for the same item', $q$
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900002', 1) $q$, 'repair_orders_one_open');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('24. the same atelier order twice', $q$
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (2, 'WO-900001', 1) $q$, 'repair_orders_orderly_number_key');
+ROLLBACK;
+
+BEGIN;
+SELECT pg_temp.expect_rejected('25. an order number not like WO-123', $q$
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (2, '900002', 1) $q$, 'repair_orders_orderly_number_check');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('26. an unknown atelier status', $q$
+    UPDATE repair_orders SET status_copy = 'lost' WHERE orderly_number = 'WO-900001' $q$, 'repair_orders_status_copy_check');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('27. back from the atelier without a repair cost', $q$
+    UPDATE repair_orders SET status_copy = 'invoiced', returned_at = now() WHERE orderly_number = 'WO-900001' $q$, 'repair_orders_cost_when_returned');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('28. back from the atelier while still being repaired', $q$
+    UPDATE repair_orders SET status_copy = 'in_progress', repair_cost = 0, returned_at = now() WHERE orderly_number = 'WO-900001' $q$, 'repair_orders_returned_when_done');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('29. a negative repair cost', $q$
+    UPDATE repair_orders SET status_copy = 'invoiced', repair_cost = -1, returned_at = now() WHERE orderly_number = 'WO-900001' $q$, 'repair_orders_repair_cost_check');
+ROLLBACK;
+
+BEGIN;
+SELECT pg_temp.expect_rejected('30. a defect note over 500 characters', $q$
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by, defect_note) VALUES (2, 'WO-900002', 1, repeat('a', 501)) $q$, 'repair_orders_defect_note_check');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+SELECT pg_temp.expect_rejected('31. back before it was sent', $q$
+    UPDATE repair_orders SET status_copy = 'invoiced', repair_cost = 0, returned_at = sent_at - interval '1 day' WHERE orderly_number = 'WO-900001' $q$, 'repair_orders_times_in_order');
+ROLLBACK;
+
+BEGIN;
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900001', 1);
+UPDATE repair_orders SET status_copy = 'invoiced', repair_cost = 12.50, returned_at = now() WHERE orderly_number = 'WO-900001';
+SELECT pg_temp.expect_accepted('32. a new repair order once the last one came back', $q$
+    INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900002', 1) $q$);
+ROLLBACK;
+
 SELECT 'All constraint tests passed.';

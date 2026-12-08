@@ -12,6 +12,7 @@ require_once __DIR__ . '/../src/Requests.php';
 require_once __DIR__ . '/../src/Sales.php';
 require_once __DIR__ . '/../src/Dashboard.php';
 require_once __DIR__ . '/../src/ApiV1.php';
+require_once __DIR__ . '/../src/Repairs.php';
 require_once __DIR__ . '/support/RequestFixtures.php';
 require_once __DIR__ . '/support/ApiServer.php';
 
