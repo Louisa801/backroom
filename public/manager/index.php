@@ -141,6 +141,7 @@ require __DIR__ . '/../../templates/header.php';
                                 <th scope="col">Shelf</th>
                                 <th scope="col" class="num">Days</th>
                                 <th scope="col" class="num">Price</th>
+                                <th scope="col"><span class="visually-hidden">Repair</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -151,6 +152,7 @@ require __DIR__ . '/../../templates/header.php';
                                     <td><span class="shelf"><?= e($item['shelf_code']) ?></span></td>
                                     <td class="num"><?= e($item['days']) ?></td>
                                     <td class="num"><?= e(format_price($item['sale_price'])) ?></td>
+                                    <td><a href="/staff/atelier_send.php?item=<?= e($item['id']) ?>" aria-label="Send to atelier: <?= e($item['title']) ?>">Send to atelier</a></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

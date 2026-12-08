@@ -20,6 +20,8 @@ require_once __DIR__ . '/Repairs.php';
 require_once __DIR__ . '/AtelierFormat.php';
 require_once __DIR__ . '/AtelierTransport.php';
 require_once __DIR__ . '/AtelierClient.php';
+require_once __DIR__ . '/RepairDesk.php';
+require_once __DIR__ . '/AtelierOverview.php';
 
 // Turn warnings and notices into exceptions so they reach the handler below.
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {

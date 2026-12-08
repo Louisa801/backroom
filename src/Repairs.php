@@ -129,6 +129,93 @@ final class Repairs
         return $stmt->rowCount() === 1;
     }
 
+    /**
+     * The open repair orders (the Atelier tab), oldest first, with what the margin needs.
+     *
+     * @return list<array{id: int, orderly_number: string, status_copy: string, sent_at: string, last_synced_at: string,
+     *   item_id: int, title: string, size: string, shelf_code: string, sale_price: string, purchase_price: string,
+     *   repair_costs: string, photo_url: string}>
+     */
+    public function openOrders(): array
+    {
+        $rows = $this->pdo->query(
+            "SELECT r.id, r.orderly_number, r.status_copy, r.sent_at, r.last_synced_at,
+                    i.id AS item_id, i.title, i.size, i.shelf_code, i.sale_price, i.purchase_price, i.photo_id, i.photo_path,
+                    coalesce((SELECT sum(repair_cost) FROM repair_orders p WHERE p.item_id = i.id), 0)::numeric(8,2) AS repair_costs
+             FROM repair_orders r JOIN items i ON i.id = r.item_id
+             WHERE r.returned_at IS NULL
+             ORDER BY r.sent_at, r.id"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'], 'orderly_number' => $r['orderly_number'], 'status_copy' => $r['status_copy'],
+            'sent_at' => $r['sent_at'], 'last_synced_at' => $r['last_synced_at'], 'item_id' => (int) $r['item_id'],
+            'title' => $r['title'], 'size' => $r['size'], 'shelf_code' => $r['shelf_code'], 'sale_price' => $r['sale_price'],
+            'purchase_price' => $r['purchase_price'], 'repair_costs' => $r['repair_costs'],
+            'photo_url' => Items::photoUrl($r['photo_id'], $r['photo_path']),
+        ], $rows);
+    }
+
+    /** One open order by its id, or null. */
+    public function openOrder(int $orderId): ?array
+    {
+        foreach ($this->openOrders() as $order) {
+            if ($order['id'] === $orderId) {
+                return $order;
+            }
+        }
+        return null;
+    }
+
+    /** Items in repair without an open order (should never happen; R7 shows it). @return list<array{id: int, title: string}> */
+    public function inRepairWithoutOrder(): array
+    {
+        return array_map(static fn (array $r): array => ['id' => (int) $r['id'], 'title' => $r['title']], $this->pdo->query(
+            "SELECT id, title FROM items i WHERE status = 'in_repair'
+             AND NOT EXISTS (SELECT 1 FROM repair_orders r WHERE r.item_id = i.id AND r.returned_at IS NULL) ORDER BY id"
+        )->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * An item for the Send to atelier form: its prices, earlier repair costs and whether it may go.
+     *
+     * @return array{id: int, title: string, size: string, status: string, shelf_code: string, purchase_price: string,
+     *   sale_price: string, photo_url: string, repair_costs: string, can_send: bool, open_order: ?string}|null
+     */
+    public function itemForSending(int $itemId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT i.id, i.title, i.size, i.status, i.shelf_code, i.purchase_price, i.sale_price, i.photo_id, i.photo_path,
+                    coalesce((SELECT sum(repair_cost) FROM repair_orders WHERE item_id = i.id), 0)::numeric(8,2) AS repair_costs,
+                    (SELECT orderly_number FROM repair_orders WHERE item_id = i.id AND returned_at IS NULL) AS open_order
+             FROM items i WHERE i.id = :id"
+        );
+        $stmt->execute(['id' => $itemId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        return [
+            'id' => (int) $row['id'], 'title' => $row['title'], 'size' => $row['size'], 'status' => $row['status'],
+            'shelf_code' => $row['shelf_code'], 'purchase_price' => $row['purchase_price'], 'sale_price' => $row['sale_price'],
+            'photo_url' => Items::photoUrl($row['photo_id'] === null ? null : (int) $row['photo_id'], $row['photo_path']),
+            'repair_costs' => $row['repair_costs'], 'can_send' => in_array($row['status'], ['in_archive', 'in_fitting_room'], true),
+            'open_order' => $row['open_order'],
+        ];
+    }
+
+    /**
+     * Margin = (sale price - purchase price - repair costs) / sale price (R5, R8), all excl. VAT.
+     * Amounts are NUMERIC strings; worked out in cents. Null when there is no sale price.
+     */
+    public static function margin(string $salePrice, string $purchasePrice, string $repairCosts): ?float
+    {
+        $sale = AtelierFormat::eurosToCents($salePrice);
+        if ($sale === 0) {
+            return null;
+        }
+        return ($sale - AtelierFormat::eurosToCents($purchasePrice) - AtelierFormat::eurosToCents($repairCosts)) / $sale;
+    }
+
     // ------------------------------------------------------------------
 
     /** @throws InvalidArgumentException */

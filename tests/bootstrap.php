@@ -16,6 +16,8 @@ require_once __DIR__ . '/../src/Repairs.php';
 require_once __DIR__ . '/../src/AtelierFormat.php';
 require_once __DIR__ . '/../src/AtelierTransport.php';
 require_once __DIR__ . '/../src/AtelierClient.php';
+require_once __DIR__ . '/../src/RepairDesk.php';
+require_once __DIR__ . '/../src/AtelierOverview.php';
 require_once __DIR__ . '/support/RequestFixtures.php';
 require_once __DIR__ . '/support/ApiServer.php';
 require_once __DIR__ . '/support/AtelierFakes.php';

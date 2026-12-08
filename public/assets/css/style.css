@@ -1678,3 +1678,182 @@ body.has-tryon .page {
     align-self: flex-start;
   }
 }
+
+/* ---------- Assignment 3: the atelier (Send to atelier, Atelier tab) ---------- */
+
+.room-item__actions > a.button {
+  grid-column: 1 / -1;
+}
+
+.atelier-item {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  margin: 0 0 var(--s4);
+}
+
+.atelier-item img {
+  border-radius: var(--radius);
+  object-fit: cover;
+  flex: none;
+}
+
+.atelier-item p {
+  margin: 0 0 var(--s1);
+}
+
+.atelier-send fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--s4);
+}
+
+.atelier-send legend {
+  font-weight: 700;
+  margin-bottom: var(--s2);
+}
+
+.check,
+.field label.check {
+  display: flex;
+  font-weight: 400;
+  gap: var(--s2);
+  align-items: center;
+  margin: 0;
+  min-height: var(--tap);
+  padding: var(--s2) 0;
+}
+
+.check input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.atelier-send textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: var(--s2);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.atelier-estimate {
+  font-weight: 700;
+  margin: var(--s3) 0;
+}
+
+.atelier-send__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.atelier-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--s3);
+}
+
+.atelier-head .page__title {
+  margin: 0;
+}
+
+.repair-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s3);
+  margin: 0 0 var(--s3);
+}
+
+.repair-card__head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s2) var(--s3);
+  align-items: start;
+}
+
+.repair-card__head img {
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+.repair-card__head .pill {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.repair-card__title {
+  font-size: 1.125rem;
+  margin: 0 0 var(--s1);
+}
+
+.repair-card__meta {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.repair-card > p {
+  margin: var(--s2) 0;
+}
+
+.pill--repair-new,
+.pill--repair-assigned,
+.pill--repair-ready_for_review {
+  background: #EFE6D8;
+  color: var(--ink);
+}
+
+.pill--repair-in_progress {
+  background: #E4DDEF;
+  color: var(--ink);
+}
+
+.pill--repair-invoiced {
+  background: #DCE7D8;
+  color: var(--ink);
+}
+
+.pill--repair-cancelled {
+  background: var(--error-bg);
+  color: var(--ink);
+}
+
+.approval {
+  border-left: 4px solid var(--accent);
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: var(--s2) var(--s3);
+  margin: var(--s3) 0;
+}
+
+.approval p {
+  margin: 0 0 var(--s2);
+}
+
+.approval__actions {
+  display: flex;
+  gap: var(--s2);
+}
+
+@media (min-width: 900px) {
+  .repair-card__head {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .repair-card__head .pill {
+    grid-column: auto;
+  }
+}

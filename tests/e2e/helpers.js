@@ -43,10 +43,19 @@ function sql(query) {
   return execFileSync('psql', [testDatabaseUrl(), '-tAc', query], { encoding: 'utf8' }).trim();
 }
 
-/** `test` with a fresh database before every test. */
+/** The fake atelier's test controls (tests/support/FakeOrderly.php), e.g. atelier('reset'). */
+async function atelier(what, body = {}) {
+  const response = await fetch(`http://127.0.0.1:8101/__control/${what}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Fake atelier: ${what} gave ${response.status}`);
+}
+
+/** `test` with a fresh database (and a fresh fake atelier) before every test. */
 const test = base.test.extend({
   freshDatabase: [async ({}, use) => {
     resetDatabase();
+    await atelier('reset');
     await use();
   }, { auto: true }],
 });
@@ -82,6 +91,6 @@ async function sendList(page, room) {
 }
 
 module.exports = {
-  test, expect: base.expect, testDatabaseUrl, resetDatabase, sql,
+  test, expect: base.expect, testDatabaseUrl, resetDatabase, sql, atelier,
   logIn, logInAsStaff, addCardToList, sendList, ROOT,
 };

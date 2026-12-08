@@ -125,13 +125,13 @@ final class Dashboard
      * Items in the archive for more than 60 days since their buy-in date, oldest first.
      * Days are calendar days in Porto.
      *
-     * @return list<array{title: string, size: string, shelf_code: string, sale_price: string, days: int}>
+     * @return list<array{id: int, title: string, size: string, shelf_code: string, sale_price: string, days: int}>
      */
     public function slowMovers(DateTimeImmutable $now): array
     {
         $today = $now->setTimezone(new DateTimeZone(self::TIMEZONE))->format('Y-m-d');
         $stmt = $this->pdo->prepare(
-            "SELECT title, size, shelf_code, sale_price, days
+            "SELECT id, title, size, shelf_code, sale_price, days
              FROM (
                  SELECT i.id, i.title, i.size, i.shelf_code, i.sale_price, b.created_at,
                         CAST(:today AS date) - (b.created_at AT TIME ZONE :tz)::date AS days
@@ -144,6 +144,7 @@ final class Dashboard
         $stmt->execute(['today' => $today, 'tz' => self::TIMEZONE, 'limit' => self::SLOW_MOVER_DAYS]);
 
         return array_map(static fn (array $r): array => [
+            'id'         => (int) $r['id'],
             'title'      => $r['title'],
             'size'       => $r['size'],
             'shelf_code' => $r['shelf_code'],
