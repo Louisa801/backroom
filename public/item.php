@@ -55,6 +55,9 @@ require __DIR__ . '/../templates/header.php';
             <?= e($item['category']) ?> · Size <?= e($item['size']) ?> · <?= e(ucfirst($item['colour'])) ?> · Condition: <?= e($condition) ?>
         </p>
         <p class="item-detail__price"><?= e(format_price($item['sale_price'])) ?></p>
+        <?php if ($item['repaired']): ?>
+            <p class="card__repaired">Repaired by our atelier</p>
+        <?php endif; ?>
         <button type="button" class="button button--large item-detail__tryon" data-tryon aria-pressed="false"
                 aria-label="Try this on: <?= e($item['title']) ?>"
                 data-id="<?= e($item['id']) ?>" data-title="<?= e($item['title']) ?>"

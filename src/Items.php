@@ -61,11 +61,12 @@ final class Items
      * Items a customer may see: status in_archive only, filtered, newest buy-in first.
      *
      * @param array{size?: string, category?: int, colour?: string, max_price?: string} $filters from normaliseFilters()
-     * @return list<array{id: int, title: string, size: string, colour: string, category: string, sale_price: string, photo_url: string}>
+     * @return list<array{id: int, title: string, size: string, colour: string, category: string, sale_price: string, photo_url: string, repaired: bool}>
      */
     public function filterArchive(array $filters): array
     {
-        $sql = "SELECT i.id, i.title, i.size, i.colour, c.name AS category, i.sale_price, i.photo_id, i.photo_path
+        $sql = "SELECT i.id, i.title, i.size, i.colour, c.name AS category, i.sale_price, i.photo_id, i.photo_path,
+                       EXISTS (SELECT 1 FROM repair_orders r WHERE r.item_id = i.id AND r.returned_at IS NOT NULL AND r.status_copy = 'invoiced') AS repaired
                 FROM items i
                 JOIN categories c ON c.id = i.category_id
                 JOIN buy_ins b ON b.id = i.buy_in_id
@@ -102,6 +103,7 @@ final class Items
             'category'   => $row['category'],
             'sale_price' => $row['sale_price'],
             'photo_url'  => self::photoUrl($row['photo_id'], $row['photo_path']),
+            'repaired'   => (bool) $row['repaired'],
         ], $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
@@ -109,12 +111,13 @@ final class Items
      * One item for the customer detail page, only while it is in the archive.
      * Requested, in a fitting room, sold or unknown: null. Never includes the shelf code.
      *
-     * @return array{id: int, title: string, category: string, size: string, colour: string, condition: string, sale_price: string, photo_url: string}|null
+     * @return array{id: int, title: string, category: string, size: string, colour: string, condition: string, sale_price: string, photo_url: string, repaired: bool}|null
      */
     public function findInArchive(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            "SELECT i.id, i.title, c.name AS category, i.size, i.colour, i.condition, i.sale_price, i.photo_id, i.photo_path
+            "SELECT i.id, i.title, c.name AS category, i.size, i.colour, i.condition, i.sale_price, i.photo_id, i.photo_path,
+                    EXISTS (SELECT 1 FROM repair_orders r WHERE r.item_id = i.id AND r.returned_at IS NOT NULL AND r.status_copy = 'invoiced') AS repaired
              FROM items i JOIN categories c ON c.id = i.category_id
              WHERE i.id = :id AND i.status = 'in_archive'"
         );
@@ -132,6 +135,7 @@ final class Items
             'condition'  => $row['condition'],
             'sale_price' => $row['sale_price'],
             'photo_url'  => self::photoUrl($row['photo_id'], $row['photo_path']),
+            'repaired'   => (bool) $row['repaired'],
         ];
     }
 

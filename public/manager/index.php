@@ -65,7 +65,12 @@ require __DIR__ . '/../../templates/header.php';
                 <strong class="tile__value"><?= e(format_percent($summary['gross_margin'])) ?></strong>
                 <span class="tile__note"><?= $summary['gross_margin'] === null
                     ? 'no sales ' . e($when) . ' yet'
-                    : 'of every euro taken in, how much is profit' ?></span>
+                    : 'of every euro taken in, how much is profit, after repair costs' ?></span>
+            </li>
+            <li class="tile">
+                <span class="tile__label">Repaired items sold</span>
+                <strong class="tile__value"><?= e(number_format($summary['repaired_sold'])) ?></strong>
+                <span class="tile__note">sold <?= e($when) ?> after a repair by our atelier</span>
             </li>
         </ul>
         <p class="quiet-line">

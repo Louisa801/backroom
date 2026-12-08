@@ -1,6 +1,6 @@
 <?php
 /**
- * @var array{id: int, title: string, size: string, sale_price: string, photo_url: string} $item
+ * @var array{id: int, title: string, size: string, sale_price: string, photo_url: string, repaired?: bool} $item
  * @var string $filterQuery optional, current filters ("size=M&colour=navy") so the detail page can link back to them
  */
 // Keep in sync with <template id="card-template"> in public/index.php and renderCard() in archive.js.
@@ -16,6 +16,7 @@ $itemUrl = '/item.php?id=' . $item['id'] . (($filterQuery ?? '') !== '' ? '&' . 
             <span class="card__size">Size <?= e($item['size']) ?></span>
             <span class="card__price"><?= e(format_price($item['sale_price'])) ?></span>
         </p>
+        <p class="card__repaired"<?= empty($item['repaired']) ? ' hidden' : '' ?>>Repaired by our atelier</p>
         <button type="button" class="button button--small card__tryon" data-tryon aria-pressed="false"
                 aria-label="Try this on: <?= e($item['title']) ?>"
                 data-id="<?= e($item['id']) ?>" data-title="<?= e($item['title']) ?>"

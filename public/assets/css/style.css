@@ -1611,7 +1611,13 @@ body.has-tryon .page {
 
 @media (min-width: 600px) {
   .tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));   /* 4 tiles since A3 (repaired items sold) */
+  }
+}
+
+@media (min-width: 1100px) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -1856,4 +1862,26 @@ body.has-tryon .page {
   .repair-card__head .pill {
     grid-column: auto;
   }
+}
+
+/* A3 R8: an item that came back repaired (text, not colour alone). */
+.card__repaired {
+  display: inline-block;
+  margin: 0 0 var(--s2);
+  padding: 2px var(--s2);
+  border-radius: 999px;
+  background: #DCE7D8;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.card__repaired[hidden] {
+  display: none;
+}
+
+/* A3 R3: the "Send to atelier" link in the slow movers, with room after the price. */
+.slow-table td:last-child,
+.slow-table th:last-child {
+  padding-left: var(--s3);
+  white-space: nowrap;
 }

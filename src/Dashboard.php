@@ -46,7 +46,7 @@ final class Dashboard
      * follow the items requested in the period to where they are now.
      *
      * @return array{
-     *   period: array, in_archive: int, sold: int, revenue: string, gross_margin: ?float,
+     *   period: array, in_archive: int, sold: int, repaired_sold: int, revenue: string, gross_margin: ?float,
      *   conversion: ?float, decided_share: ?float,
      *   funnel: array{requested: int, on_way: int, tried: int, in_room: int, decided: int, bought: int, returned: int},
      *   store_credit: string
@@ -57,12 +57,16 @@ final class Dashboard
         $period = self::period($periodName, $now);
         $range = ['start' => $period['start']->format(DATE_ATOM), 'end' => $period['end']->format(DATE_ATOM)];
 
+        // A3 R8: the cost of an item sold = purchase price + all its repair costs (excl. VAT).
         $sales = $this->row(
-            'SELECT count(*) AS sold,
+            "SELECT count(*) AS sold,
                     coalesce(sum(s.price), 0)::numeric(12,2) AS revenue,
-                    coalesce(sum(i.purchase_price), 0)::numeric(12,2) AS cost
+                    coalesce(sum(i.purchase_price + coalesce(r.cost, 0)), 0)::numeric(12,2) AS cost,
+                    count(*) FILTER (WHERE r.repaired) AS repaired_sold
              FROM sales s JOIN items i ON i.id = s.item_id
-             WHERE s.sold_at BETWEEN CAST(:start AS timestamptz) AND CAST(:end AS timestamptz)',
+             LEFT JOIN (SELECT item_id, sum(repair_cost) AS cost, bool_or(status_copy = 'invoiced') AS repaired
+                        FROM repair_orders WHERE returned_at IS NOT NULL GROUP BY item_id) r ON r.item_id = i.id
+             WHERE s.sold_at BETWEEN CAST(:start AS timestamptz) AND CAST(:end AS timestamptz)",
             $range
         );
 
@@ -101,8 +105,9 @@ final class Dashboard
             'period'       => $period,
             'in_archive'   => $inArchive,
             'sold'         => (int) $sales['sold'],
+            'repaired_sold' => (int) $sales['repaired_sold'],
             'revenue'      => (string) $sales['revenue'],
-            // Of every euro taken in, how much is profit: (Σ sale − Σ purchase) / Σ sale.
+            // Of every euro taken in, how much is profit: (Σ sale − Σ purchase − Σ repair costs) / Σ sale.
             'gross_margin' => $revenue > 0 ? ($revenue - (float) $sales['cost']) / $revenue : null,
             // Buy rate: of the items requested in the period, bought / decided (bought or returned).
             'conversion'   => $decided > 0 ? (float) $bought / $decided : null,

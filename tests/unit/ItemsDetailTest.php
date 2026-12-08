@@ -17,7 +17,7 @@ final class ItemsDetailTest extends TestCase
 
         self::assertSame([
             'id' => $id, 'title' => 'Detail coat', 'category' => 'Fixtures', 'size' => 'M', 'colour' => 'black',
-            'condition' => 'good', 'sale_price' => '45.00', 'photo_url' => '/assets/test.svg',
+            'condition' => 'good', 'sale_price' => '45.00', 'photo_url' => '/assets/test.svg', 'repaired' => false,
         ], $item);
         self::assertArrayNotHasKey('shelf_code', $item, 'Customers never see the shelf code.');
     }
