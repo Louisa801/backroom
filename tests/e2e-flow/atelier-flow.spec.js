@@ -3,6 +3,7 @@
 // asks approval for extra work; Backroom approves (R5); the tailor finishes; the front desk
 // invoices; Backroom receives the item back with the real repair cost (R6).
 // Second test: the atelier is down. Backroom keeps working and shows the last known status.
+// Step 7.1: a lost answer (time-out) gives one order; cancelled, unknown and vanished orders.
 
 const base = require('@playwright/test');
 const { expect } = base;
@@ -151,4 +152,86 @@ test('the atelier is down: Backroom keeps working with the last known status', a
   // The rest of Backroom works as usual.
   await page.goto(`${DOWN}/staff/`);
   await expect(page).toHaveURL(/\/staff\/$/);
+});
+
+// ---------------- step 7.1: inconsistent data, end to end ----------------
+
+/** Two archive items that were never in a fitting room (so the test may delete one). */
+function quietItems() {
+  return sql(`SELECT id || '|' || title || '|' || shelf_code FROM items i WHERE status = 'in_archive'
+              AND NOT EXISTS (SELECT 1 FROM request_items r WHERE r.item_id = i.id) ORDER BY id LIMIT 3`)
+    .split('\n').map((row) => { const [id, title, shelf] = row.split('|'); return { id, title, shelf }; });
+}
+
+/** POST /repair-orders straight to the atelier, as Backroom's client does. */
+async function postRepairOrder(item) {
+  const response = await fetch(`${ORDERLY}/api/v1/repair-orders`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${flow.BACKROOM_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ item_id: item.id, title: item.title, size: 'M', task_ids: [], defect_note: 'Torn seam' }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+test('a time-out after the atelier saved the order: sending again gives one order', async ({ page }) => {
+  const [item] = quietItems();
+  // Backroom's first try reached the atelier, but the answer was lost (time-out): the atelier
+  // has the order, Backroom does not. The client's retry sends the same request again.
+  const first = await postRepairOrder(item);
+  const retry = await postRepairOrder(item);
+  expect([first.status, retry.status]).toEqual([201, 200]);
+  expect(retry.body.number).toBe(first.body.number);
+  expect(sql(`SELECT count(*) FROM repair_orders WHERE item_id = ${item.id}`)).toBe('0');
+
+  // The staff member tries again from the screen: Backroom records the order the atelier already has.
+  await logInBackroom(page);
+  await page.goto(`/staff/atelier_send.php?item=${item.id}`);
+  await page.getByLabel('What is wrong?').fill('Torn seam');
+  await page.getByRole('button', { name: 'Send to atelier' }).click();
+  await expect(page.locator('#staff-flash')).toContainText(`(${first.body.number})`);
+  expect(sql(`SELECT orderly_number FROM repair_orders WHERE item_id = ${item.id}`)).toBe(first.body.number);
+  expect(flow.orderlySql(`SELECT count(*) FROM work_orders w JOIN external_items e ON e.vehicle_id = w.vehicle_id
+                          WHERE e.external_id = '${item.id}'`)).toBe('1');
+});
+
+test('inconsistent data: cancelled, unknown and vanished orders, and the check shows each difference', async ({ page, browser }) => {
+  const [a, b, c] = quietItems();
+  await logInBackroom(page);
+  const numberA = await sendFromBackroom(page, a, /^Replace zip · €12.00/);
+  const numberB = await sendFromBackroom(page, b, /^Replace zip · €12.00/);
+  const idA = flow.orderlySql(`SELECT id FROM work_orders WHERE number = '${numberA}'`);
+  const idB = flow.orderlySql(`SELECT id FROM work_orders WHERE number = '${numberB}'`);
+
+  // The atelier cancels A (front desk, with a reason).
+  const desk = await orderlyAs(browser, 'emma');
+  await desk.goto(`/orders/${idA}/cancel`);
+  await desk.getByLabel('Reason').fill('The fabric is too thin to repair.');
+  await desk.getByRole('button', { name: 'Cancel work order' }).click();
+  expect(flow.orderlySql(`SELECT status FROM work_orders WHERE id = ${idA}`)).toBe('cancelled');
+
+  // Backroom's data is pulled out of step on purpose: B disappears from Backroom altogether,
+  // and C is "in repair" without an order.
+  sql(`DELETE FROM repair_orders WHERE item_id = ${b.id}; DELETE FROM items WHERE id = ${b.id}`);
+  sql(`UPDATE items SET status = 'in_repair' WHERE id = ${c.id}`);
+
+  // Backroom: "Check with atelier" names every difference.
+  await page.goto('/staff/atelier.php');
+  await page.getByRole('button', { name: 'Check with atelier' }).click();
+  const check = page.getByRole('region', { name: 'Check with atelier' });
+  await expect(check).toContainText(`${a.title}: the atelier cancelled ${numberA}. Put it back in the archive.`);
+  await expect(check).toContainText(`${numberB} (${b.id}) is open at the atelier, but Backroom has no record of it.`);
+  await expect(check).toContainText(`${c.title} is in repair in Backroom, but has no repair order.`);
+
+  // The cancelled item goes back to the archive, at no cost.
+  const card = page.locator('article.repair-card', { hasText: a.title });
+  await expect(card).toContainText('Cancelled by the atelier');
+  await expect(card).toContainText('Reason: The fabric is too thin to repair.');
+  await card.getByRole('button', { name: `Back to archive: ${a.title}` }).click();
+  await expect(page.locator('#staff-flash')).toHaveText(`${a.title} is back in the archive. Put it on shelf ${a.shelf}.`);
+  expect(sql(`SELECT repair_cost FROM repair_orders WHERE orderly_number = '${numberA}'`)).toBe('0.00');
+
+  // Orderly: Backroom no longer knows item B, so the order shows the copy made when it arrived.
+  await desk.goto(`/orders/${idB}`);
+  await expect(desk.getByText('Details from Backroom unavailable (showing the copy from')).toBeVisible();
+  await expect(desk.getByText(b.title).first()).toBeVisible();
 });

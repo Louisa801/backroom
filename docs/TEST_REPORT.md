@@ -57,3 +57,16 @@ One unrelated PHPUnit run failed once during this phase and passed in the 14 run
 2 tests, all pass, in about 7 seconds (run three times in a row). The traces of a passing run are kept outside the repo, with the assignment files (`bewijs/`), as evidence; open one with `npx playwright show-trace <file>`.
 
 Demo data (step 6.2): `sql/seed.sql` now has a 41st item, "Wool overshirt, 90s" (buy-in 9, 74 days ago, cash EUR 14.00), the slow mover of the demo script. Every suite was run again after the change: PHPUnit 460 pass, 36 DB rules pass, migration check PASS, Playwright 13 pass.
+
+## Phase 7.1: inconsistent data, end to end (2026-12-08)
+
+Two more tests in `tests/e2e-flow/atelier-flow.spec.js`, against both real apps:
+
+| Situation | What the test does | What it shows |
+|---|---|---|
+| Time-out after the atelier saved the order | POST /repair-orders straight to the atelier twice (Backroom's lost first try and its retry), then the staff member sends the item again from the screen | 201 then 200 with the same number; Backroom records that number; the atelier has exactly one order for the item |
+| Order cancelled in the atelier | The front desk cancels with a reason | Backroom shows "Cancelled by the atelier", the reason, and "Back to archive" (repair cost 0.00) |
+| Item vanished in Backroom | The item and its repair order are deleted from Backroom's test database | The atelier's order page shows its own copy with "Details from Backroom unavailable"; Backroom's check names the order it has no record of |
+| Data pulled out of step on purpose | One more item set to in_repair without an order | "Check with atelier" names each difference: cancelled, unknown at Backroom, in repair without an order |
+
+The unit and integration tests for the same cases stay where they were (Backroom: `AtelierTabTest`, `RepairDeskSendTest`; Orderly Atelier: `test_create_repair_order.py`, `test_partner_item_screens.py`). Result: 4 tests in the two-app run, all pass, three runs in a row (about 12 seconds each).
