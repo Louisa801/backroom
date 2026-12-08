@@ -30,7 +30,7 @@ PHP extensions: `pdo_pgsql`, `gd` (JPEG, PNG, WebP), `exif`, `fileinfo`, `mbstri
 3. Reset the database (tables + demo data):
    - PowerShell: `psql $env:DATABASE_URL -f sql/schema.sql -f sql/seed.sql`
    - bash: `psql "$DATABASE_URL" -f sql/schema.sql -f sql/seed.sql`
-4. Start the site: `php -S localhost:8000 -t public`
+4. Start the site: `php -S localhost:8000 -t public public/router.php` (the router sends `/api/v1/...` to the API for Orderly Atelier)
 
 ## Tests
 

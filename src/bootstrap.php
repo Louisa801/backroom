@@ -15,6 +15,7 @@ require_once __DIR__ . '/Intake.php';
 require_once __DIR__ . '/Requests.php';
 require_once __DIR__ . '/Sales.php';
 require_once __DIR__ . '/Dashboard.php';
+require_once __DIR__ . '/ApiV1.php';
 
 // Turn warnings and notices into exceptions so they reach the handler below.
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {

@@ -25,7 +25,7 @@ module.exports = defineConfig({
   },
   // Playwright starts its own PHP server, with the TEST database.
   webServer: {
-    command: `php -S 127.0.0.1:${PORT} -t public`,
+    command: `php -S 127.0.0.1:${PORT} -t public public/router.php`,
     // A static file: the server is "up" even before the first test has reset the (empty) test database.
     url: `http://127.0.0.1:${PORT}/assets/css/style.css`,
     reuseExistingServer: false,

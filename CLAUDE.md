@@ -44,7 +44,7 @@ docs/              data model diagram, screenshots
 ```
 
 ## Commands
-- Run locally: `php -S localhost:8000 -t public`
+- Run locally: `php -S localhost:8000 -t public public/router.php` (the router sends `/api/v1/...` to the API; on Render Apache does that)
 - Reset database:
   - bash: `psql "$DATABASE_URL" -f sql/schema.sql -f sql/seed.sql`
   - PowerShell: `psql $env:DATABASE_URL -f sql/schema.sql -f sql/seed.sql`

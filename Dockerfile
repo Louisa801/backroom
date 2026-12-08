@@ -22,7 +22,7 @@ RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-av
  && sed -ri -e 's!^Listen 80$!Listen ${PORT}!' /etc/apache2/ports.conf \
  && sed -ri -e 's!<VirtualHost \*:80>!<VirtualHost *:${PORT}>!' /etc/apache2/sites-available/000-default.conf
 COPY docker/apache.conf /etc/apache2/conf-available/backroom.conf
-RUN a2enconf backroom
+RUN a2enconf backroom && a2enmod rewrite
 
 # The app. Composer is left out on purpose: the app has no runtime packages (PHPUnit is a
 # dev package only) and the pages load src/ directly. When a runtime package is added to
