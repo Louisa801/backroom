@@ -70,3 +70,21 @@ Two more tests in `tests/e2e-flow/atelier-flow.spec.js`, against both real apps:
 | Data pulled out of step on purpose | One more item set to in_repair without an order | "Check with atelier" names each difference: cancelled, unknown at Backroom, in repair without an order |
 
 The unit and integration tests for the same cases stay where they were (Backroom: `AtelierTabTest`, `RepairDeskSendTest`; Orderly Atelier: `test_create_repair_order.py`, `test_partner_item_screens.py`). Result: 4 tests in the two-app run, all pass, three runs in a row (about 12 seconds each).
+
+## Phase 7.2: do the tests notice broken code? (2026-12-08)
+
+The step plan's deliberate breaks that exist on Backroom's side. Each time one line was changed,
+`vendor/bin/phpunit` ran, the failing tests were noted, and the file was put back with
+`git checkout -- <file>` (by a script; never committed; the working tree was clean afterwards).
+Without a break: 460 tests pass.
+
+| # | Break | Line changed | Tests that fail | Which |
+|---|-------|--------------|-----------------|-------|
+| 1 | idempotency off (double click, retry) | `src/RepairDesk.php`: `if ($item['open_order'] !== null)` → `if (false)` | 1 | RepairDeskSendTest::testSendingAgainGivesTheSameOrder |
+| 3 | key check always true | `src/ApiV1.php`: `hasValidKey` ends in `return true;` | 3 | ApiItemsTest::testWithoutAConfiguredKeyEverythingIs401, testWithoutTheRightKeyIs401 (2 cases) |
+| 4 | time-out removed | `src/AtelierTransport.php`: `CURLOPT_TIMEOUT_MS => 0` (no limit) | 2 | AtelierTransportTest::testAnAnswerAfterThreeSecondsIsATimeout, AtelierFaultTest::testATooSlowAtelierGivesUpAfterThreeTries |
+| 5 | breaker threshold 1000 | `src/AtelierClient.php`: `FAILURES_TO_OPEN = 1000` | 4 | AtelierClientTest (3 breaker tests), AtelierFaultTest::testASleepingAtelierOpensTheBreakerAfterThreeCalls |
+
+Breaks 2 (BOLA), 6 (409 on another decision), 7 (collection without an invoice) and 8 (photo host)
+are rules of the atelier; they are in Orderly Atelier's TEST_REPORT.md. There, break 7 went
+unnoticed at first and got a sharper test.
