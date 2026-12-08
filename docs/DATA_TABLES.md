@@ -99,11 +99,17 @@ erDiagram
         numeric repair_cost "excl. VAT, when back"
         timestamptz returned_at
     }
+    integration_state {
+        text name PK "atelier_breaker, atelier_price_list"
+        jsonb value
+        timestamptz updated_at
+    }
 ```
 
 **Reading the diagram:**
 - `||` means exactly one, `o|` zero or one, `o{` zero or more.
 - `login_failures` has no relationship on purpose: it also counts failed logins for emails that don't exist.
+- `integration_state` has no relationship either: it is Backroom's memory about the atelier, not about items.
 - A sale points to its item, and through `(request_id, item_id)` to the exact item in the request it was sold from.
 
 **Two rules the app checks, which the database can't enforce:**
@@ -286,3 +292,15 @@ Unique rule `repair_orders_one_open`: at most one open order (`returned_at` empt
 The app also checks what the database can't: an item is `in_repair` exactly when it has an open repair order (`src/Repairs.php` changes both in one transaction).
 
 An existing database (the Assignment 2 schema with its data) gets this table and the new status with `sql/migrations/001_atelier.sql`; `tests/db/check_migration.sh` checks that the result equals `sql/schema.sql`.
+
+## integration_state
+
+Assignment 3. What Backroom remembers about Orderly Atelier between page views (PHP forgets everything after each page). Written only by `src/AtelierClient.php`.
+
+| Column | Type | Key | Main constraints |
+|---|---|---|---|
+| `name` | `TEXT` | PK | `atelier_breaker` or `atelier_price_list`. |
+| `value` | `JSONB` | – | Required; a JSON object. Breaker: `{"failures": 2, "open_until": null}` (seconds since 1970). Price list: `{"fetched_at": …, "tasks": […]}`. |
+| `updated_at` | `TIMESTAMPTZ` | – | Required; default `now()`. |
+
+The breaker: after 3 failed calls in a row, Backroom makes no call to the atelier for 30 seconds ("Atelier unreachable"), then lets one page make a trial call. The row is locked (`FOR UPDATE`) while it is read and changed, so two pages at once can't both make the trial call. The price list is fetched again when it is older than 10 minutes. No key is ever stored here.

@@ -11,15 +11,18 @@ final class ApiServer
     private $process = null;
     public readonly int $port;
 
-    /** @param array<string, string> $env extra environment variables, e.g. ORDERLY_API_KEY_HASH */
-    public function __construct(array $env = [])
+    /**
+     * @param array<string, string> $env extra environment variables, e.g. ORDERLY_API_KEY_HASH
+     * @param ?string $router another router script (e.g. the fake Orderly), relative to the repo
+     */
+    public function __construct(array $env = [], ?string $router = null)
     {
         $probe = stream_socket_server('tcp://127.0.0.1:0');
         $this->port = (int) substr(strrchr(stream_socket_get_name($probe, false), ':'), 1);
         fclose($probe);
 
         $root = dirname(__DIR__, 2);
-        $command = [PHP_BINARY, '-S', "127.0.0.1:{$this->port}", '-t', "$root/public", "$root/public/router.php"];
+        $command = [PHP_BINARY, '-S', "127.0.0.1:{$this->port}", '-t', "$root/public", $root . '/' . ($router ?? 'public/router.php')];
         $this->process = proc_open($command, [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes,
             $root, $env + getenv());
 

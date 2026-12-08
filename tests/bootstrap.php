@@ -13,8 +13,12 @@ require_once __DIR__ . '/../src/Sales.php';
 require_once __DIR__ . '/../src/Dashboard.php';
 require_once __DIR__ . '/../src/ApiV1.php';
 require_once __DIR__ . '/../src/Repairs.php';
+require_once __DIR__ . '/../src/AtelierFormat.php';
+require_once __DIR__ . '/../src/AtelierTransport.php';
+require_once __DIR__ . '/../src/AtelierClient.php';
 require_once __DIR__ . '/support/RequestFixtures.php';
 require_once __DIR__ . '/support/ApiServer.php';
+require_once __DIR__ . '/support/AtelierFakes.php';
 
 /** Any existing staff user, for fixtures that need one (the seed has one). */
 function test_staff_id(PDO $pdo): int

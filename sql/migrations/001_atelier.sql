@@ -32,4 +32,13 @@ CREATE TABLE IF NOT EXISTS repair_orders (
 
 CREATE UNIQUE INDEX IF NOT EXISTS repair_orders_one_open ON repair_orders (item_id) WHERE returned_at IS NULL;
 
+-- Assignment 3: what Backroom remembers about the atelier between page views (PHP forgets
+-- everything after a page): the breaker (failures in a row, open until when) and the
+-- price list cache. Written only by src/AtelierClient.php.
+CREATE TABLE IF NOT EXISTS integration_state (
+    name       TEXT PRIMARY KEY CHECK (name IN ('atelier_breaker', 'atelier_price_list')),
+    value      JSONB NOT NULL CHECK (jsonb_typeof(value) = 'object'),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 COMMIT;

@@ -246,4 +246,15 @@ SELECT pg_temp.expect_accepted('32. a new repair order once the last one came ba
     INSERT INTO repair_orders (item_id, orderly_number, sent_by) VALUES (1, 'WO-900002', 1) $q$);
 ROLLBACK;
 
+-- Assignment 3: the atelier's state (breaker, price list cache).
+BEGIN;
+SELECT pg_temp.expect_rejected('33. an unknown integration state', $q$
+    INSERT INTO integration_state (name, value) VALUES ('anything', '{}') $q$, 'integration_state_name_check');
+ROLLBACK;
+
+BEGIN;
+SELECT pg_temp.expect_rejected('34. an integration state that is not a JSON object', $q$
+    INSERT INTO integration_state (name, value) VALUES ('atelier_breaker', '[1]') $q$, 'integration_state_value_check');
+ROLLBACK;
+
 SELECT 'All constraint tests passed.';

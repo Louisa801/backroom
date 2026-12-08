@@ -27,8 +27,8 @@ final class ApiV1
     ];
 
     /** The contract's maximum lengths for an item. */
-    private const MAX_TITLE = 200;
-    private const MAX_CATEGORY = 60;
+    public const MAX_TITLE = 200;
+    public const MAX_CATEGORY = 60;
 
     /**
      * @param Closure(): PDO $connect the database connection, made only when a route needs it

@@ -4,7 +4,7 @@
 
 SET client_min_messages = warning;  -- hide "table does not exist, skipping" notices
 
-DROP TABLE IF EXISTS repair_orders, login_failures, sales, request_items, tryon_requests, items, photos, buy_ins, categories, staff_users CASCADE;
+DROP TABLE IF EXISTS integration_state, repair_orders, login_failures, sales, request_items, tryon_requests, items, photos, buy_ins, categories, staff_users CASCADE;
 
 -- Staff and manager share one login in the MVP.
 CREATE TABLE staff_users (
@@ -146,3 +146,12 @@ CREATE TABLE repair_orders (
 );
 
 CREATE UNIQUE INDEX repair_orders_one_open ON repair_orders (item_id) WHERE returned_at IS NULL;
+
+-- Assignment 3: what Backroom remembers about the atelier between page views (PHP forgets
+-- everything after a page): the breaker (failures in a row, open until when) and the
+-- price list cache. Written only by src/AtelierClient.php.
+CREATE TABLE integration_state (
+    name       TEXT PRIMARY KEY CHECK (name IN ('atelier_breaker', 'atelier_price_list')),
+    value      JSONB NOT NULL CHECK (jsonb_typeof(value) = 'object'),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
