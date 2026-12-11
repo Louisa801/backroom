@@ -106,6 +106,8 @@ npx playwright test -c playwright.flow.config.js
 
 The app runs on [Render](https://render.com) as a **Docker web service** (the `Dockerfile` in this repo: PHP 8.3 with Apache, web root `public/`) with a **Render PostgreSQL 17** database. Both on the free plan, in the same region. All commands below are for PowerShell on your laptop.
 
+> **The live site uses Neon, not Render's database.** The steps below describe the original setup with Render PostgreSQL. The live web service's `DATABASE_URL` now holds the connection string of a free **Neon** PostgreSQL database (from the Neon console: **Connect**, connection pooling off). Neon's string already ends in `?sslmode=require`, so add nothing to it, and the same string works from your laptop: use it wherever the steps below say External Database URL. Steps 2 and 5.3 (Render's database and its Internal URL) don't apply to the live site. Before running a command against the live data, check that its host (the part after `@`) is the host in the web service's `DATABASE_URL`.
+
 What the image already takes care of:
 - **PHP:** `pdo_pgsql`, GD (JPEG, PNG and WebP), EXIF, and the upload and memory limits from `docker/php.ini`.
 - **Port:** Apache listens on the port Render gives in `PORT` (10000 by default).
@@ -221,6 +223,8 @@ The tables of Assignment 2 get the new status `in_repair` and the tables `repair
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/migrations/001_atelier.sql
 ```
+
+`$DATABASE_URL` here must be the database the web service really uses: on the live site the Neon string from the web service's `DATABASE_URL` (see the note under "Deploy to Render"), not an older database that is no longer connected. Count the items before and after; the number must not change. The live database was migrated on 2026-12-11.
 
 A fresh database doesn't need it: `sql/schema.sql` has everything. `tests/db/check_migration.sh` checks that an Assignment 2 database with its data, migrated twice, ends with exactly the schema of `sql/schema.sql`.
 
