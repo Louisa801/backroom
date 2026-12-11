@@ -17,6 +17,8 @@ erDiagram
     items ||--o{ request_items : "is asked for in"
     request_items ||--o| sales : "can end in"
     items ||--o| sales : "is sold once"
+    items ||--o{ repair_orders : "goes to the atelier"
+    staff_users ||--o{ repair_orders : "sends"
 
     staff_users {
         integer id PK
@@ -62,7 +64,7 @@ erDiagram
         integer photo_id FK "UK, or photo_path"
         text photo_path "seed SVGs"
         text shelf_code "A-08"
-        text status "in_archive, requested, in_fitting_room, sold"
+        text status "in_archive, requested, in_fitting_room, sold, in_repair"
     }
     tryon_requests {
         integer id PK
@@ -85,11 +87,29 @@ erDiagram
         timestamptz sold_at
         numeric price
     }
+    repair_orders {
+        integer id PK
+        integer item_id FK "one open order per item"
+        text orderly_number UK "WO-123, the atelier's"
+        text status_copy "the atelier's status"
+        text defect_note
+        integer sent_by FK
+        timestamptz sent_at
+        timestamptz last_synced_at
+        numeric repair_cost "excl. VAT, when back"
+        timestamptz returned_at
+    }
+    integration_state {
+        text name PK "atelier_breaker, atelier_price_list"
+        jsonb value
+        timestamptz updated_at
+    }
 ```
 
 **Reading the diagram:**
 - `||` means exactly one, `o|` zero or one, `o{` zero or more.
 - `login_failures` has no relationship on purpose: it also counts failed logins for emails that don't exist.
+- `integration_state` has no relationship either: it is Backroom's memory about the atelier, not about items.
 - A sale points to its item, and through `(request_id, item_id)` to the exact item in the request it was sold from.
 
 **Two rules the app checks, which the database can't enforce:**
@@ -180,7 +200,7 @@ Every piece of clothing in the shop, with its details for the customer, its pric
 | `photo_id` | `INTEGER` | FK → `photos.id`, UK | Optional; unique (one photo belongs to one item). An uploaded photo. |
 | `photo_path` | `TEXT` | – | Optional; not empty if set. A static file, used by the seed data's placeholder SVGs. |
 | `shelf_code` | `TEXT` | – | Required; format `A-08`: one capital letter (the rack), a dash, two digits (the spot). |
-| `status` | `TEXT` | – | Required; default `in_archive`. One of `in_archive`, `requested`, `in_fitting_room`, `sold`. |
+| `status` | `TEXT` | – | Required; default `in_archive`. One of `in_archive`, `requested`, `in_fitting_room`, `sold`, `in_repair` (Assignment 3: at Orderly Atelier). Rule `items_status_check`. |
 
 Table rules:
 - `items_sale_not_below_purchase`: `sale_price ≥ purchase_price`.
@@ -190,7 +210,7 @@ Unique rule `items_shelf_code_unsold`: a shelf code is unique among **unsold** i
 
 Other indexes: `status` (the archive shows only `in_archive`) and `buy_in_id`.
 
-Status flow: `in_archive` → `requested` → `in_fitting_room` → `sold`, or back to `in_archive`. Each step is one function in `src/` that checks the current status inside a transaction.
+Status flow: `in_archive` → `requested` → `in_fitting_room` → `sold`, or back to `in_archive`. Assignment 3: `in_archive` or `in_fitting_room` → `in_repair` → `in_archive` (`src/Repairs.php`). Each step is one function in `src/` that checks the current status inside a transaction. An item in repair keeps its shelf code.
 
 ## tryon_requests
 
@@ -244,3 +264,43 @@ One row per item sold from a fitting room, with the price and the moment of the 
 Foreign key `(request_id, item_id)` → `request_items(request_id, item_id)`: every sale belongs to an item in the request it was sold from (all sales happen in a fitting room in the MVP).
 
 Index: `sold_at`, for the dashboard's "today" and "this week".
+
+## repair_orders
+
+Assignment 3 (R2). One trip of an item to Orderly Atelier, the clothing repair workshop. The atelier's repair order is the source of truth for the repair itself; this table is Backroom's record of it.
+
+| Column | Type | Key | Main constraints |
+|---|---|---|---|
+| `id` | `INTEGER` (identity) | PK | – |
+| `item_id` | `INTEGER` | FK → `items.id` | Required. |
+| `orderly_number` | `TEXT` | UK | Required; unique; format `WO-123` (the atelier's order number). |
+| `status_copy` | `TEXT` | – | Required; default `new`. The last status Backroom saw at the atelier: `new`, `assigned`, `in_progress`, `ready_for_review`, `invoiced` or `cancelled`. |
+| `defect_note` | `TEXT` | – | Optional; 1 to 500 characters. What staff wrote is wrong. |
+| `sent_by` | `INTEGER` | FK → `staff_users.id` | Required. Who sent it. |
+| `sent_at` | `TIMESTAMPTZ` | – | Required; default `now()`. |
+| `last_synced_at` | `TIMESTAMPTZ` | – | Required; default `now()`. When `status_copy` was last updated. |
+| `repair_cost` | `NUMERIC(8,2)` | – | ≥ 0. The atelier's invoice total excl. VAT, copied once when the item comes back (0 for an order cancelled without charge). |
+| `returned_at` | `TIMESTAMPTZ` | – | When the item came back to the archive. Empty = the order is open. |
+
+Table rules:
+- `repair_orders_cost_when_returned`: `repair_cost` is set exactly when `returned_at` is set.
+- `repair_orders_returned_when_done`: an order can only be closed when the atelier invoiced or cancelled it.
+- `repair_orders_times_in_order`: `returned_at ≥ sent_at`.
+
+Unique rule `repair_orders_one_open`: at most one open order (`returned_at` empty) per item. An item can be repaired more than once, one trip at a time.
+
+The app also checks what the database can't: an item is `in_repair` exactly when it has an open repair order (`src/Repairs.php` changes both in one transaction).
+
+An existing database (the Assignment 2 schema with its data) gets this table and the new status with `sql/migrations/001_atelier.sql`; `tests/db/check_migration.sh` checks that the result equals `sql/schema.sql`.
+
+## integration_state
+
+Assignment 3. What Backroom remembers about Orderly Atelier between page views (PHP forgets everything after each page). Written only by `src/AtelierClient.php`.
+
+| Column | Type | Key | Main constraints |
+|---|---|---|---|
+| `name` | `TEXT` | PK | `atelier_breaker` or `atelier_price_list`. |
+| `value` | `JSONB` | – | Required; a JSON object. Breaker: `{"failures": 2, "open_until": null}` (seconds since 1970). Price list: `{"fetched_at": …, "tasks": […]}`. |
+| `updated_at` | `TIMESTAMPTZ` | – | Required; default `now()`. |
+
+The breaker: after 3 failed calls in a row, Backroom makes no call to the atelier for 30 seconds ("Atelier unreachable"), then lets one page make a trial call. The row is locked (`FOR UPDATE`) while it is read and changed, so two pages at once can't both make the trial call. The price list is fetched again when it is older than 10 minutes. No key is ever stored here.

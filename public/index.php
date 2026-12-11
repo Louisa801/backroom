@@ -102,6 +102,7 @@ require __DIR__ . '/../templates/header.php';
                 <span class="card__size"></span>
                 <span class="card__price"></span>
             </p>
+            <p class="card__repaired" hidden>Repaired by our atelier</p>
             <button type="button" class="button button--small card__tryon" data-tryon aria-pressed="false">Try this on</button>
         </div>
     </li>

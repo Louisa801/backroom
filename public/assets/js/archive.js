@@ -46,6 +46,7 @@
     link.textContent = item.title;
     card.querySelector('.card__size').textContent = 'Size ' + item.size;
     card.querySelector('.card__price').textContent = priceFormat.format(Number(item.sale_price));
+    card.querySelector('.card__repaired').hidden = item.repaired !== true; // A3 R8
     const button = card.querySelector('[data-tryon]');
     button.dataset.id = String(item.id);
     button.dataset.title = item.title;

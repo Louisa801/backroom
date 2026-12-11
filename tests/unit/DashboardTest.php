@@ -25,7 +25,7 @@ final class DashboardTest extends TestCase
         }
         $this->pdo = db();
         $this->pdo->beginTransaction();
-        foreach (['sales', 'request_items', 'tryon_requests', 'items', 'photos', 'buy_ins'] as $table) {
+        foreach (['sales', 'request_items', 'tryon_requests', 'repair_orders', 'items', 'photos', 'buy_ins'] as $table) {
             $this->pdo->exec("DELETE FROM $table");
         }
         $this->staffId = test_staff_id($this->pdo);
@@ -232,6 +232,28 @@ final class DashboardTest extends TestCase
         $sale->execute([$shirt, $r1, self::at('2031-03-12 10:00'), '20.00']);
     }
 
+    /** A3 R8: an item that came back from the atelier, with its repair cost. */
+    private function repaired(string $title, string $status, string $cost): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO repair_orders (item_id, orderly_number, status_copy, sent_by, sent_at, repair_cost, returned_at)
+             SELECT id, 'WO-' || id, ?, ?, ?, ?, ? FROM items WHERE title = ?"
+        )->execute([$status, $this->staffId, self::at('2031-02-01 10:00'), $cost, self::at('2031-02-05 10:00'), $title]);
+    }
+
+    public function testRepairCostsLowerTheMarginAndRepairedSalesAreCounted(): void
+    {
+        $this->weekOfFixtures();
+        $this->repaired('Coat', 'invoiced', '6.00');         // repaired, then sold
+        $this->repaired('Shirt', 'cancelled', '0.00');       // cancelled by the atelier: not repaired
+
+        $week = $this->dashboard->summary('week', self::porto('2031-03-12 15:00'));
+        // Gross margin: (40 + 20 - 10 - 6 - 15) / (40 + 20) = 29 / 60.
+        self::assertEqualsWithDelta(29 / 60, $week['gross_margin'], 1e-9);
+        self::assertSame(1, $week['repaired_sold']);
+        self::assertSame(0, $this->dashboard->summary('today', self::porto('2031-03-12 15:00'))['repaired_sold']);
+    }
+
     public function testEveryFigureThisWeek(): void
     {
         $this->weekOfFixtures();
@@ -240,6 +262,7 @@ final class DashboardTest extends TestCase
 
         self::assertSame(3, $week['in_archive'], 'Scarf and the two archive items.');
         self::assertSame(2, $week['sold']);
+        self::assertSame(0, $week['repaired_sold']);
         self::assertSame('60.00', $week['revenue']);
         // Gross margin: (40 + 20 - 10 - 15) / (40 + 20) = 35 / 60.
         self::assertEqualsWithDelta(35 / 60, $week['gross_margin'], 1e-9);

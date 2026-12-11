@@ -2,7 +2,7 @@
 
 Backroom is a second-hand clothing shop with a coffee bar up front and the stock stored densely in a back-room archive. Customers browse the whole archive on in-store tablets and ask staff to bring items to a fitting room. Walk-in sellers can sell their old clothes to the shop for cash or store credit.
 
-This document defines what the MVP (Assignment 2) must do. It is based on the user stories and mockups from Assignment 1. Anything not listed here is out of scope.
+This document defines what the MVP (Assignment 2) must do, and, in "Assignment 3: repairs by Orderly Atelier", what was added for the integration with Orderly Atelier. It is based on the user stories and mockups from Assignment 1. Anything not listed here is out of scope.
 
 ## Users
 
@@ -124,6 +124,100 @@ A try-on request has its own status: `new` → `fetching` → `ready` → `close
 | Fetch queue + fitting rooms | `/staff/` | Staff |
 | Buy-in | `/staff/intake.php` | Staff |
 | Dashboard | `/manager/` | Manager |
+
+## Assignment 3: repairs by Orderly Atelier
+
+Added on 2026-12-08, approved by Louisa. Backroom sends items to Orderly Atelier, a clothing repair workshop in Porto, through its REST API. The contract is `contract/openapi.json` (version 1.1.0, the same file and `.sha256` as in Orderly Atelier's repository; never change one side alone). Where this section and the contract differ, the contract wins.
+
+### Item lifecycle (addition)
+
+```
+in_archive ──────(send to atelier)──> in_repair ──(received back, or cancelled by the atelier)──> in_archive
+in_fitting_room ──(send to atelier)──> in_repair
+```
+
+- `in_repair` items are not on the tablet and not among the slow movers (both show only `in_archive`).
+- An item keeps its shelf code while it is in repair.
+- An item sent from a fitting room counts as **returned** for its try-on request (the request closes when every item is handled, as in M6) and in the funnel.
+
+### R1 — API for the atelier
+*As the atelier's system, I want to read an item's details, so the tailor sees what the piece is.*
+- `GET /api/v1/health` without a key: `{"status": "ok"}`; it also wakes the database.
+- `GET /api/v1/items/{item_id}` with the atelier's key (`Authorization: Bearer`): item_id, title, category, size, colour, condition, status and an absolute photo URL, for any status. Never a price or a shelf code.
+- Unknown item: 404. No or wrong key: 401. Every error is Problem Details (`application/problem+json`, the types of the contract). Every answer carries `X-Request-ID`. No CORS headers, no redirects.
+- Only the hash (SHA-256) of the atelier's key is stored, in an environment variable; two keys may be active at the same time (to replace one without downtime).
+
+### R2 — Repair orders in the database
+*As staff, I want every repair to be recorded, so I always know which items are at the atelier.*
+- `items.status` gains `in_repair`.
+- A table `repair_orders` records each trip to the atelier: item, the atelier's order number, a copy of the atelier's status, defect note, who sent it and when, last sync, repair cost and when the item came back. An item can be repaired more than once, but has at most one open repair order.
+- Each status change is one function, in a transaction, that checks the current status first.
+
+### R3 — Send to atelier
+*As staff, I want to send an item to the atelier with what is wrong, so it can be repaired.*
+- A "Send to atelier" link on an item in the archive (the item page, for logged-in staff), in a fitting room and among the slow movers.
+- Form: 0-3 tasks from the atelier's price list and/or a description of the defect (at least one). It shows the estimate (sum of the tasks, excl. VAT) and the new margin; with only a description: "Assessment + quote to follow".
+- A sleeping atelier is woken first: "The atelier is waking up (up to a minute)", trying every 5 s, up to 90 s.
+- Backroom asks the atelier for the repair order first; only then, in one transaction, the item becomes `in_repair` and the repair order is stored. If the atelier can't be reached: a clear message, the item stays where it was, nothing is half saved.
+- Sending the same item again (double click, retry) gives the same repair order, never a second one.
+
+### R4 — Atelier tab
+*As staff, I want to see where every item at the atelier is, so I can tell customers and plan.*
+- A tab "Atelier" lists the open repair orders, refreshed every 15 s while it is open, with "Last updated …".
+
+| Atelier status | Label | What staff can do |
+|---|---|---|
+| new, assigned | Waiting at the atelier | – |
+| in_progress | Being repaired | answer approvals (R5) |
+| ready_for_review | Repaired, invoice pending | – |
+| invoiced | Ready to collect · repair cost €… | Receive from atelier (R6) |
+| cancelled | Cancelled by the atelier | Back to archive |
+
+- A status is never shown by colour alone.
+
+### R5 — Decide on extra work
+*As staff, I want to approve or decline extra work with its effect on the margin, so repairs stay worth it.*
+- Each open approval of the atelier is a card, e.g. "Replace lining €15.00 → margin from 61% to 44%", with Approve and Decline. Every logged-in staff member may answer (one role, as in the MVP).
+- Margin = (sale price − purchase price − repair costs) / sale price; the card shows it without and with the extra work.
+- The answer goes to the atelier at once. The same answer twice changes nothing; an approval already answered or withdrawn shows a clear message.
+
+### R6 — Receive from atelier
+*As staff, I want to take a repaired item back, so it is for sale again.*
+- Only for an invoiced order: staff see the shelf code; Backroom confirms the collection to the atelier, then the item becomes `in_archive` and the repair cost (the invoice total excl. VAT) is stored once.
+- An order cancelled by the atelier: "Back to archive"; if the atelier charged work done, that invoice is the repair cost.
+
+### R7 — Check with atelier
+*As staff, I want to compare our items in repair with the atelier's orders, so nothing gets lost.*
+- "Check with atelier" compares the items `in_repair` with the atelier's repair orders and shows every difference: an item in repair without an open order at the atelier, an order the atelier cancelled, an order invoiced but not received yet.
+
+### R8 — Margin with repair cost, and the label
+*As a manager, I want the margin to include repair costs, so I see whether repairs pay off.*
+- Gross margin: the cost of an item sold = purchase price + its repair costs (excl. VAT, which a business recovers).
+- New figure on the dashboard: "Repaired items sold".
+- On the tablet (card and item page) an item that came back repaired shows "Repaired by our atelier".
+
+### Business rules (Assignment 3)
+
+| Rule | Value |
+|---|---|
+| Tasks per repair order | 0 to 3, and/or a defect description (at least one) |
+| Defect description | up to 500 characters |
+| Item title and category | at most 200 and 60 characters (the contract's limits); buy-in refuses longer ones |
+| Atelier price list | cached for 10 minutes; the price on the order is binding |
+| Atelier tab refresh | every 15 seconds while the tab is open |
+| Waiting for a sleeping atelier | every 5 s, up to 90 s |
+| Calls to the atelier | connect at most 2 s, answer at most 3 s; at most 2 retries (only after a time-out, 503 or 429, only for calls that are safe to repeat); after 3 failures in a row no call for 30 s ("Atelier unreachable"), then one trial call |
+| Repair cost | the atelier's invoice total excl. VAT, copied once when the item is received |
+| Cost of an item sold | purchase price + all its repair costs |
+| Keys | environment variables only (`ATELIER_KEY`, `ORDERLY_API_KEY_HASH`); never in code, logs, the browser or chat |
+
+### Screens (Assignment 3)
+
+| Screen | URL | Role |
+|---|---|---|
+| Send to atelier | `/staff/atelier_send.php?item=` | Staff |
+| Atelier tab | `/staff/atelier.php` | Staff |
+| API for the atelier | `/api/v1/health`, `/api/v1/items/{id}` | The atelier's system (key) |
 
 ## Out of scope for the MVP
 - Browsing or reserving from home, customer accounts, online payment.

@@ -25,6 +25,7 @@
         <nav class="staff-nav" aria-label="Staff">
             <a href="/staff/"<?= $staffNav === 'board' ? ' aria-current="page"' : '' ?>>Queue &amp; rooms</a>
             <a href="/staff/intake.php"<?= $staffNav === 'intake' ? ' aria-current="page"' : '' ?>>Buy-in</a>
+            <a href="/staff/atelier.php"<?= $staffNav === 'atelier' ? ' aria-current="page"' : '' ?>>Atelier</a>
             <a href="/manager/"<?= $staffNav === 'dashboard' ? ' aria-current="page"' : '' ?>>Dashboard</a>
             <a href="/">Archive</a>
         </nav>

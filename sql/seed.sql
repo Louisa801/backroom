@@ -6,8 +6,9 @@
 -- All dates are relative to now(), so "today" and "this week" figures on the
 -- dashboard stay realistic whenever the database is reset.
 --
--- Story told by the data (40 items):
---   27 in_archive (5 slow movers from a buy-in 95 days ago, 9 returned from fitting rooms)
+-- Story told by the data (41 items):
+--   28 in_archive (6 slow movers: 5 from a buy-in 95 days ago, and the wool overshirt
+--      of 74 days for the Assignment 3 demo; 9 returned from fitting rooms)
 --    3 requested       -> request 6 (fetching) and request 7 (new)
 --    3 in_fitting_room -> request 5 (ready)
 --    7 sold            -> closed requests 1-4, 2 of them today
@@ -55,7 +56,8 @@ INSERT INTO buy_ins (id, staff_id, payout_type, cash_amount, payout_amount, crea
 (5, 1, 'cash',         59.00, 59.00, pg_temp.days_ago(21)),   -- items 20-24
 (6, 1, 'cash',         58.50, 58.50, pg_temp.days_ago(14)),   -- items 25-29
 (7, 1, 'store_credit', 48.00, 57.60, pg_temp.days_ago(8)),    -- items 30-34
-(8, 1, 'store_credit', 62.00, 74.40, pg_temp.this_week(60));  -- items 35-40 (store credit this week)
+(8, 1, 'store_credit', 62.00, 74.40, pg_temp.this_week(60)),  -- items 35-40 (store credit this week)
+(9, 1, 'cash',         14.00, 14.00, pg_temp.days_ago(74));   -- item 41 (A3 demo: the slow wool overshirt)
 
 -- ---------------------------------------------------------------------------
 -- Items
@@ -108,7 +110,9 @@ INSERT INTO items (id, buy_in_id, category_id, title, size, colour, condition, p
 (37, 8, 2, 'Alpaca blend cardigan',       'L',   'brown', 'like_new', 15.00, 45.00, 'assets/uploads/seed/item-37.svg', 'D-07', 'in_archive'),
 (38, 8, 3, 'Wide-leg sailor trousers',    'M',   'navy',  'good',      9.00, 28.00, 'assets/uploads/seed/item-38.svg', 'D-08', 'in_archive'),
 (39, 8, 5, 'Puffer jacket',               'XL',  'black', 'good',     15.00, 45.00, 'assets/uploads/seed/item-39.svg', 'D-09', 'in_archive'),
-(40, 8, 1, 'Vintage rugby shirt',         'L',   'green', 'good',      7.00, 22.00, 'assets/uploads/seed/item-40.svg', 'D-10', 'in_archive');
+(40, 8, 1, 'Vintage rugby shirt',         'L',   'green', 'good',      7.00, 22.00, 'assets/uploads/seed/item-40.svg', 'D-10', 'in_archive'),
+-- buy-in 9 (74 days ago, cash 14.00): the Assignment 3 demo item, a slow mover with a broken zip
+(41, 9, 5, 'Wool overshirt, 90s',         'M',   'brown', 'fair',     14.00, 42.00, 'assets/uploads/seed/item-41.svg', 'D-11', 'in_archive');
 
 -- ---------------------------------------------------------------------------
 -- Try-on requests (ids in time order)

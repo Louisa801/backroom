@@ -273,7 +273,7 @@ final class StaffAccessTest extends TestCase
                 self::assertNotSame(200, $response['status'], "$label must not be open without a login.");
                 self::assertStringNotContainsString('<main', $response['body'], "$label must not show a page.");
 
-                if (str_ends_with($url, '/board.php')) {
+                if (in_array(basename($url), ['board.php', 'atelier_health.php', 'atelier_board.php'], true)) {
                     self::assertSame(401, $response['status'], "$label is an endpoint: 401.");
                 } elseif (str_ends_with($url, '/logout.php')) {
                     self::assertSame($method === 'GET' ? 405 : 403, $response['status'], "$label: GET not allowed, POST needs the CSRF token.");

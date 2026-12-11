@@ -91,6 +91,8 @@ $version = md5(json_encode([$queue, $rooms]));
                                             <?= $hidden('item_id', $item['id']) ?>
                                             <button type="submit" class="button button--secondary" aria-label="Back to archive: <?= e($item['title']) ?>">Back to archive</button>
                                         </form>
+                                        <a class="button button--secondary" href="/staff/atelier_send.php?item=<?= e($item['id']) ?>"
+                                           aria-label="Send to atelier: <?= e($item['title']) ?>">Send to atelier</a>
                                     </div>
                                 <?php elseif ($item['outcome'] === 'sold'): ?>
                                     <span class="outcome outcome--sold">Sold</span>

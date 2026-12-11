@@ -18,6 +18,8 @@ public/            web root: only files here are reachable
   request.php      customer: request status
   photo.php        serves an uploaded item photo from the database
   api/             JSON endpoints used by the JS
+  api/v1/index.php front controller of the API for Orderly Atelier (Assignment 3)
+  router.php       for php -S only: sends /api/v1/... to the API (Apache: docker/apache.conf)
   staff/           staff screens (login required)
   manager/         dashboard (login required)
   assets/          css/, js/, uploads/seed/ (placeholder photos of the demo data)
@@ -28,14 +30,20 @@ src/               PHP logic, no HTML
   auth.php         login, session, CSRF
   Photos.php       check, resize and store item photos
   Items.php, Requests.php, Intake.php, Sales.php, Dashboard.php
+  ApiV1.php        Assignment 3: the API for the atelier (/api/v1/health, /api/v1/items/{id})
+  Repairs.php      Assignment 3: repair orders in the database (send, receive, status copy, margin)
+  AtelierClient.php, AtelierTransport.php, AtelierFormat.php   calls to Orderly Atelier (curl, retries, breaker)
+  RepairDesk.php, AtelierOverview.php   Assignment 3 rules: send, decide, take back; the Atelier tab and the check
 templates/         shared header/footer and other partials
 sql/
   schema.sql       tables, keys, constraints
   seed.sql         realistic demo data
+  migrations/      changes for a database that already has data (001_atelier.sql: Assignment 3)
+contract/          openapi.json + .sha256: the API contract with Orderly Atelier (same bytes in both repos)
 tests/
   db/              SQL tests of the database constraints
   unit/            PHPUnit tests of src/
-  support/         helper scripts used by the tests
+  support/         helper scripts used by the tests (FakeOrderly.php: a fake atelier, never deployed)
   e2e/             Playwright tests of the critical flows
   MANUAL_CHECKLIST.md
 docs/              data model diagram, screenshots
@@ -44,7 +52,7 @@ docs/              data model diagram, screenshots
 ```
 
 ## Commands
-- Run locally: `php -S localhost:8000 -t public`
+- Run locally: `php -S localhost:8000 -t public public/router.php` (the router sends `/api/v1/...` to the API; on Render Apache does that)
 - Reset database:
   - bash: `psql "$DATABASE_URL" -f sql/schema.sql -f sql/seed.sql`
   - PowerShell: `psql $env:DATABASE_URL -f sql/schema.sql -f sql/seed.sql`
@@ -52,10 +60,13 @@ docs/              data model diagram, screenshots
   - bash: `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f tests/db/rejections.sql`
   - PowerShell: `psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -q -f tests/db/rejections.sql`
 - Unit tests: `vendor/bin/phpunit`
+- Migration check (Assignment 3): `MIGRATION_CHECK_URL=postgresql://localhost:5432/backroom_migration_check bash tests/db/check_migration.sh` (a scratch database whose name ends in `_migration_check`; it is wiped)
+- Settings for Assignment 3 (environment variables only): `ORDERLY_API_KEY_HASH`, `PUBLIC_BASE_URL`, `ATELIER_URL`, `ATELIER_KEY` (README, "Assignment 3")
 - End-to-end tests (Playwright, `tests/e2e/`), PowerShell:
   - once: `createdb -U postgres -h localhost -O backroom backroom_test`, set the user variable `TEST_DATABASE_URL` (database name must end in `_test`), then `npm install`
   - run all: `npx playwright test`; one file: `npx playwright test tests/e2e/customer.spec.js`; report: `npx playwright show-report`
-  - Playwright starts its own `php -S 127.0.0.1:8100` on the test database and resets it with `schema.sql` + `seed.sql` before every test. It uses the installed Edge. It refuses to run against `DATABASE_URL`.
+  - Playwright starts its own `php -S 127.0.0.1:8100` on the test database and resets it with `schema.sql` + `seed.sql` before every test. It uses the installed Edge (Windows) or Playwright's Chromium (macOS). It refuses to run against `DATABASE_URL`.
+  - It also starts a fake Orderly Atelier on `127.0.0.1:8101` (`tests/support/fake_orderly.php`) and points Backroom at it with a fake key.
 
 ## Code rules
 - Business logic lives in `src/`, never in page files. Pages only read input, call `src/`, and render.

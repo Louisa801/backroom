@@ -55,11 +55,17 @@ require __DIR__ . '/../templates/header.php';
             <?= e($item['category']) ?> · Size <?= e($item['size']) ?> · <?= e(ucfirst($item['colour'])) ?> · Condition: <?= e($condition) ?>
         </p>
         <p class="item-detail__price"><?= e(format_price($item['sale_price'])) ?></p>
+        <?php if ($item['repaired']): ?>
+            <p class="card__repaired">Repaired by our atelier</p>
+        <?php endif; ?>
         <button type="button" class="button button--large item-detail__tryon" data-tryon aria-pressed="false"
                 aria-label="Try this on: <?= e($item['title']) ?>"
                 data-id="<?= e($item['id']) ?>" data-title="<?= e($item['title']) ?>"
                 data-size="<?= e($item['size']) ?>" data-photo="<?= e($item['photo_url']) ?>">Try this on</button>
         <p class="item-detail__note">Add up to <?= Requests::MAX_ITEMS ?> items to your try-on list, then send it to a fitting room.</p>
+        <?php if (current_staff() !== null): // staff only (A3 R3) ?>
+            <a class="button button--secondary" href="/staff/atelier_send.php?item=<?= e($item['id']) ?>">Send to atelier</a>
+        <?php endif; ?>
     </div>
 </article>
 <?php require __DIR__ . '/../templates/tryon_bar.php'; ?>
